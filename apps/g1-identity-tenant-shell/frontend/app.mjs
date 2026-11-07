@@ -58,32 +58,42 @@ async function exerciseScenario() {
     return;
   }
   if (scenario === "csrf-reject" && initial.state === "ready") {
-    const response = await fetch("/bff/v1/logout", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: {"Content-Type": "application/json"},
-      body: "{}"
-    });
-    const after = await loadShell(requestedTenant);
-    if (response.status === 403 && after.state === "ready") {
-      root.dataset.e2eResult = "csrf-reject-pass";
+    try {
+      const response = await fetch("/bff/v1/logout", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {"Content-Type": "application/json"},
+        body: "{}"
+      });
+      const after = await loadShell(requestedTenant);
+      if (response.status === 403 && after.state === "ready") {
+        root.dataset.e2eResult = "csrf-reject-pass";
+        return;
+      }
+    } catch {
+      root.dataset.e2eResult = "fail";
       return;
     }
   }
   if (scenario === "logout" && initial.state === "ready") {
     const csrf = singleCookie("__Host-jlmirror_csrf");
-    const response = await fetch("/bff/v1/logout", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: {
-        "Content-Type": "application/json",
-        "X-JLMirror-CSRF": csrf ?? ""
-      },
-      body: "{}"
-    });
-    const after = await loadShell(requestedTenant);
-    if (response.status === 204 && after.state === "unauthenticated") {
-      root.dataset.e2eResult = "logout-pass";
+    try {
+      const response = await fetch("/bff/v1/logout", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Argos-CSRF": csrf ?? ""
+        },
+        body: "{}"
+      });
+      const after = await loadShell(requestedTenant);
+      if (response.status === 204 && after.state === "unauthenticated") {
+        root.dataset.e2eResult = "logout-pass";
+        return;
+      }
+    } catch {
+      root.dataset.e2eResult = "fail";
       return;
     }
   }
@@ -92,4 +102,4 @@ async function exerciseScenario() {
 }
 
 window.JLMirrorProtectedShell = Object.freeze({render, loadShell});
-exerciseScenario();
+exerciseScenario().catch(() => { root.dataset.e2eResult = "fail"; });

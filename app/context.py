@@ -13,7 +13,7 @@ from contextvars import ContextVar
 from datetime import datetime, timezone
 from typing import Annotated
 
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, Request, status
 
 from jlmirror_authority.control_plane import construct_tenant_context
 from jlmirror_authority.model import Principal, PrincipalKind
@@ -26,6 +26,8 @@ from app.auth import (
     DevRuntimeAuthority,
     is_dev_mode,
 )
+from app.config import settings
+from app.middleware.bff_auth import validate_bff_request
 
 # Context variables for the current request's principal and tenant context.
 _current_principal: ContextVar[Principal | None] = ContextVar(
@@ -92,9 +94,56 @@ def resolve_dev_tenant_id(
     return tenant_id
 
 
+def resolve_principal(
+    request: Request,
+    x_principal_id: Annotated[str | None, Header()] = None,
+    x_tenant_id: Annotated[str | None, Header()] = None,
+    x_bff_principal: Annotated[str | None, Header()] = None,
+    x_bff_tenant: Annotated[str | None, Header()] = None,
+    x_bff_ts: Annotated[str | None, Header()] = None,
+    x_bff_sig: Annotated[str | None, Header()] = None,
+) -> Principal:
+    """Principal resolver that works in both dev and production mode.
+
+    Dev mode: reads principal_id from X-Principal-Id header (unauthenticated).
+    Production mode: validates HMAC signature from X-BFF-* headers.
+    """
+    if is_dev_mode():
+        return resolve_dev_principal(x_principal_id=x_principal_id, x_tenant_id=x_tenant_id)
+
+    principal_id, _ = validate_bff_request(
+        secret=settings.bff_internal_secret,
+        method=request.method,
+        path=request.url.path,
+        principal_id=x_bff_principal,
+        tenant_id=x_bff_tenant,
+        timestamp=x_bff_ts,
+        signature=x_bff_sig,
+    )
+    return set_request_principal(principal_id=principal_id)
+
+
+def resolve_tenant_id(
+    x_tenant_id: Annotated[str | None, Header()] = None,
+    x_bff_tenant: Annotated[str | None, Header()] = None,
+) -> str | None:
+    """Tenant resolver that works in both dev and production mode."""
+    if is_dev_mode():
+        return resolve_dev_tenant_id(x_tenant_id=x_tenant_id)
+
+    tenant_id = x_bff_tenant
+    if tenant_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing X-BFF-Tenant header.",
+        )
+    set_request_tenant_id(tenant_id)
+    return tenant_id
+
+
 def build_tenant_context(
-    principal: Annotated[Principal, Depends(resolve_dev_principal)],
-    tenant_id: Annotated[str | None, Depends(resolve_dev_tenant_id)],
+    principal: Annotated[Principal, Depends(resolve_principal)],
+    tenant_id: Annotated[str | None, Depends(resolve_tenant_id)],
 ):
     """Construct a TenantContext using the dev authorities.
 

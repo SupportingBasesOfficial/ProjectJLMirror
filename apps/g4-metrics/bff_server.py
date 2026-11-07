@@ -14,8 +14,11 @@ from urllib.parse import parse_qs, unquote, urlparse
 ROOT = Path(__file__).resolve().parents[2]
 APP = Path(__file__).resolve().parent
 FRONTEND = APP / "frontend"
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(APP))
+
+import os
 
 from current_authorization import BoundMetricsAuthorization
 from metrics import (
@@ -63,6 +66,7 @@ def _load_g3():
 G3 = _load_g3()
 G1 = G3.G1
 G4_CASE_COOKIE = "jlmirror_g4_case"
+_BFF_API_URL = os.environ.get("BFF_API_URL", "")
 
 
 def utcnow() -> datetime:
@@ -689,7 +693,11 @@ class G4Server(G3.G3Server):
             pg=G3.Pg(container=pg.container, database=pg.database),
             fixture_memory=fixture_memory,
         )
-        self.g4_metrics = FixtureMetricsReadPort() if fixture_memory else PgMetricsReadPort(pg)
+        if _BFF_API_URL:
+            from apps.shared.bff_db import PsycopgPg
+            self.g4_metrics = PgMetricsReadPort(PsycopgPg())
+        else:
+            self.g4_metrics = FixtureMetricsReadPort() if fixture_memory else PgMetricsReadPort(pg)
 
 
 class Handler(G3.Handler):

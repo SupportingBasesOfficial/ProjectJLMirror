@@ -1,4 +1,4 @@
-"""JLMIRROR FastAPI application layer.
+"""Argos FastAPI application layer.
 
 This package implements the runnable backend that connects the domain primitives
 in ``src/`` to PostgreSQL and exposes them through a versioned HTTP API.

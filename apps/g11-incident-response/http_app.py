@@ -145,7 +145,7 @@ def _render_ui(service:IncidentResponseService,tenant_id:str)->str:
     threshold=h(str(policy.get("severity_threshold","HIGH")))
     return (
         "<!doctype html><html lang=en><head><meta charset=utf-8>"
-        "<title>Incident Response — JLMirror</title></head><body>"
+        "<title>Incident Response — Argos</title></head><body>"
         f"<h1>Incident Response — {h(tenant_id)}</h1>"
         f"<p>Policy: threshold={threshold} auto_open_ticket={auto}</p>"
         "<table border=1><tr><th>ID</th><th>App</th><th>Code</th>"

@@ -37,6 +37,7 @@ from app.context import (
     final_admission_authority,
     principal_authority,
     resolve_dev_principal,
+    resolve_principal,
     runtime_authority,
 )
 
@@ -58,7 +59,7 @@ class SessionIssueResponse(BaseModel):
 @router.post("/auth/session/issue", response_model=SessionIssueResponse)
 async def issue_session(
     body: SessionIssueRequest,
-    principal: Annotated[Principal, Depends(resolve_dev_principal)],
+    principal: Annotated[Principal, Depends(resolve_principal)],
 ) -> SessionIssueResponse:
     """Issue a BFF-managed browser session (ADR-005/007).
 
@@ -108,7 +109,7 @@ class AuthorizeResponse(BaseModel):
 @router.post("/auth/authorize", response_model=AuthorizeResponse)
 async def authorize(
     body: AuthorizeRequest,
-    principal: Annotated[Principal, Depends(resolve_dev_principal)],
+    principal: Annotated[Principal, Depends(resolve_principal)],
     context: Annotated[Any, Depends(build_tenant_context)],
 ) -> AuthorizeResponse:
     """Check authorization for a declared action (ADR-005).
@@ -186,7 +187,7 @@ class FenceResponse(BaseModel):
 @router.post("/fence/bootstrap", response_model=FenceResponse)
 async def bootstrap_fence(
     body: FenceBootstrapRequest,
-    principal: Annotated[Principal, Depends(resolve_dev_principal)],
+    principal: Annotated[Principal, Depends(resolve_principal)],
 ) -> FenceResponse:
     """Bootstrap a fence with epoch 1 (dev mode only)."""
     record = fence_authority.bootstrap(body.fence_scope_id, body.generation_id)
@@ -201,7 +202,7 @@ async def bootstrap_fence(
 @router.post("/fence/acquire", response_model=FenceResponse)
 async def acquire_fence_endpoint(
     body: FenceAcquireRequest,
-    principal: Annotated[Principal, Depends(resolve_dev_principal)],
+    principal: Annotated[Principal, Depends(resolve_principal)],
 ) -> FenceResponse:
     """Acquire the next fence epoch (ADR-008 — transactions and outbox).
 

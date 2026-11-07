@@ -16,11 +16,16 @@ APP = Path(__file__).resolve().parent
 FRONTEND = APP / "frontend"
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(APP))
+sys.path.insert(0, str(ROOT))
+
+import os
 
 from current_authorization import BoundResourceAuthorization
 from inventory import ResourceInventory, ResourceRecord
 from jlmirror_authority.model import AdmissionDenied
 from jlmirror_authority.session import BrowserSessionHandle, resolve_browser_session
+
+_BFF_API_URL = os.environ.get("BFF_API_URL", "")
 
 
 def _load_g1():
@@ -227,7 +232,11 @@ COMMIT;
 class G3Server(G1.G1Server):
     def __init__(self, server_address, handler, *, fixture_enabled: bool, pg: Pg, fixture_memory: bool):
         super().__init__(server_address, handler, fixture_enabled=fixture_enabled)
-        self.g3_resources = FixtureResourceReadPort() if fixture_memory else PgResourceReadPort(pg)
+        if _BFF_API_URL:
+            from apps.shared.bff_db import PsycopgPg
+            self.g3_resources = PgResourceReadPort(PsycopgPg())
+        else:
+            self.g3_resources = FixtureResourceReadPort() if fixture_memory else PgResourceReadPort(pg)
 
 
 class Handler(G1.Handler):

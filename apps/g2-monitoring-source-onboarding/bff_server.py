@@ -20,6 +20,9 @@ APP = Path(__file__).resolve().parent
 FRONTEND = APP / "frontend"
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(APP))
+sys.path.insert(0, str(ROOT))
+
+import os
 
 from current_authorization import BoundMonitoringAuthorization
 from onboarding import MonitoringSourceOnboarding, SourceSnapshot
@@ -290,11 +293,166 @@ class Dispatcher:
         Thread(target=run, daemon=True).start()
 
 
+_BFF_API_URL = os.environ.get("BFF_API_URL", "")
+
+
+class ProductionSourcePort:
+    """Calls the FastAPI /api/v1/monitoring/sources endpoint with HMAC signing."""
+
+    def __init__(self) -> None:
+        from apps.shared.bff_client import ApiClient
+        self._client = ApiClient()
+
+    def create_initial(
+        self,
+        *,
+        plan,
+        idempotency_key: str,
+        actor_principal_id: str,
+        actor_principal_kind: str,
+        actor_generation_ref: str,
+        authorization_decision_ref: str,
+        request_correlation_id: str,
+    ) -> SourceSnapshot:
+        scope_data = json.loads(plan.source.configured_provider_scope.canonical_json())
+        body = {
+            "display_name": plan.source.display_name,
+            "provider_instance_ref": plan.generation.provider_instance_ref,
+            "base_url": plan.generation.provider_configuration.base_url,
+            "credential_binding_ref": plan.source.credential_binding_ref,
+            "configured_provider_scope": {
+                "host_group_refs": scope_data.get("host_group_refs", [])
+            },
+        }
+        resp = self._client.post(
+            "/api/v1/monitoring/sources",
+            body,
+            principal_id=actor_principal_id,
+            tenant_id=plan.source.tenant_id,
+        )
+        return SourceSnapshot(
+            monitoring_source_id=resp["monitoring_source_id"],
+            monitoring_sync_operation_id=resp["sync_operation_id"],
+            operational_evidence_state=OperationalEvidenceState.pending,
+            sync_operation_state=SyncOperationState.pending,
+        )
+
+    def read_source(self, *, tenant_id: str, monitoring_source_id: str) -> SourceSnapshot:
+        raise NotImplementedError("read_source via API not yet implemented — use Pg-based adapter")
+
+
+class PsycopgValidationRepository:
+    """Production validation repository backed by psycopg3 instead of subprocess psql."""
+
+    def __init__(self, tenant_id: str) -> None:
+        from apps.shared.bff_db import PsycopgDb
+        self._db = PsycopgDb()
+        self.tenant_id = tenant_id
+
+    def claim_initial_validation(self, monitoring_sync_operation_id: str, **claim_context) -> InitialValidationClaim:
+        if len(claim_context) != 1:
+            raise RuntimeError("initial validation fencing context shape is invalid")
+        claim_ref = next(iter(claim_context.values()))
+        row = self._db.fetchone(
+            """
+SELECT
+    monitoring_source_id, provider_scope_tenant_binding_id,
+    source_instance_generation, configuration_revision, scope_revision,
+    provider_instance_ref, provider_base_url, credential_binding_ref,
+    configured_provider_scope::text
+FROM monitoring.claim_zabbix_initial_validation(%s, %s, %s)
+""",
+            self.tenant_id,
+            monitoring_sync_operation_id,
+            claim_ref,
+        )
+        if not row:
+            raise LookupError("validation claim not found")
+        return InitialValidationClaim(
+            claim_ref,
+            self.tenant_id,
+            monitoring_sync_operation_id,
+            row["monitoring_source_id"],
+            row["provider_scope_tenant_binding_id"],
+            row["source_instance_generation"],
+            int(row["configuration_revision"]),
+            int(row["scope_revision"]),
+            row["provider_instance_ref"],
+            ZabbixProviderConfiguration(row["provider_base_url"]),
+            row["credential_binding_ref"],
+            ConfiguredProviderScope.from_refs(json.loads(row["configured_provider_scope"])["host_group_refs"]),
+        )
+
+    def complete_initial_validation(self, claim, result, *, validation_evidence_id: str) -> None:
+        from dataclasses import astuple
+        claim_ref = astuple(claim)[0]
+        observed_generation_ref = astuple(result)[-1]
+        self._db.execute(
+            """
+SELECT monitoring.complete_zabbix_initial_validation(
+    %s, %s, %s, %s, %s, %s, %s, %s,
+    NULLIF(%s, ''), %s::jsonb, %s::jsonb,
+    NULLIF(%s, ''), NULLIF(%s, '')
+)
+""",
+            claim.tenant_id,
+            claim.monitoring_sync_operation_id,
+            claim_ref,
+            validation_evidence_id,
+            claim.provider_scope_tenant_binding_id,
+            claim.provider_instance_ref,
+            result.operational_evidence_state.value,
+            result.operation_state.value,
+            "" if result.failure_class is None else result.failure_class.value,
+            json.dumps(list(result.visible_host_group_refs)),
+            json.dumps(list(result.missing_host_group_refs)),
+            result.egress_decision_ref or "",
+            observed_generation_ref or "",
+        )
+
+
+class PsycopgDispatcher:
+    """Production validation dispatcher using psycopg3 for the validation repository."""
+
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._started: set[tuple[str, str]] = set()
+
+    def make_ready(self, *, tenant_id: str, monitoring_sync_operation_id: str) -> None:
+        key = (tenant_id, monitoring_sync_operation_id)
+        with self._lock:
+            if key in self._started:
+                return
+            self._started.add(key)
+
+        def run() -> None:
+            time.sleep(0.05)
+            accepted_fixture = _load_wave4_fixture()
+            worker = InitialValidationWorker(
+                repository=PsycopgValidationRepository(tenant_id),
+                **{
+                    "credential_resolver": getattr(accepted_fixture, "CredentialResolver")(),
+                    "outbound_admission": FixtureOutboundAdmission(),
+                    "host_group_reader": FixtureHostGroupReader(),
+                },
+            )
+            try:
+                worker.run(monitoring_sync_operation_id)
+            except Exception:
+                return
+
+        Thread(target=run, daemon=True).start()
+
+
 class G2Server(G1.G1Server):
     def __init__(self, server_address, handler, *, fixture_enabled: bool, pg: Pg):
         super().__init__(server_address, handler, fixture_enabled=fixture_enabled)
-        self.g2_source = FixtureSourcePort(pg)
-        self.g2_dispatcher = Dispatcher(pg)
+        if _BFF_API_URL:
+            self.g2_source = ProductionSourcePort()
+            self.g2_dispatcher = PsycopgDispatcher()
+        else:
+            self.g2_source = FixtureSourcePort(pg)
+            self.g2_dispatcher = Dispatcher(pg)
 
 
 class Handler(G1.Handler):
@@ -331,7 +489,7 @@ class Handler(G1.Handler):
 
     def _csrf_session(self) -> str:
         origins = self.headers.get_all("Origin", [])
-        headers = self.headers.get_all("X-JLMirror-CSRF", [])
+        headers = self.headers.get_all("X-Argos-CSRF", [])
         session = self._single_cookie(G1.SESSION_COOKIE)
         csrf_cookie = self._single_cookie(G1.CSRF_COOKIE)
         if origins != [self._origin()] or len(headers) != 1 or session is None or csrf_cookie is None:

@@ -27,6 +27,8 @@ class Settings:
     worker_reconciliation_interval: int
     zabbix_api_token: str
     zabbix_credential_generation_ref: str
+    bff_internal_secret: str
+    alerting_webhook_url: str
 
     @property
     def is_development(self) -> bool:
@@ -53,6 +55,8 @@ def load_settings() -> Settings:
         worker_reconciliation_interval=int(_env("WORKER_RECONCILIATION_INTERVAL_SECONDS", "60")),
         zabbix_api_token=_env("ZABBIX_API_TOKEN", ""),
         zabbix_credential_generation_ref=_env("ZABBIX_CREDENTIAL_GENERATION_REF", "dev-cred-gen-1"),
+        bff_internal_secret=_env("BFF_INTERNAL_SECRET", "dev-bff-secret-not-for-production"),
+        alerting_webhook_url=_env("ALERTING_WEBHOOK_URL", ""),
     )
 
 

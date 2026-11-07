@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# JLMirror — first-boot production deploy script.
+# Argos — first-boot production deploy script.
 # Run once on the datacenter server after cloning the repo and filling .env.
 #
 # Usage:
@@ -87,7 +87,7 @@ docker compose --profile worker up -d
 
 info "Waiting for BFF health check..."
 for i in $(seq 1 30); do
-  curl -sf "http://localhost:8080/health" &>/dev/null && break
+  curl -sfk "https://localhost:8080/healthz" &>/dev/null && break
   [ "$i" -eq 30 ] && { warn "BFF health check timed out — check: docker compose logs bff"; }
   sleep 5
 done

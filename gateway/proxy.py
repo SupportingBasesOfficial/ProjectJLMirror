@@ -108,7 +108,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(payload)
         except Exception as exc:
-            self._send_json(502, {"error": "upstream_error", "gate": gate, "detail": str(exc)})
+            self._send_json(502, {"error": "upstream_error", "gate": gate})
 
     def _read_body(self) -> bytes | None:
         length = int(self.headers.get("Content-Length", 0))

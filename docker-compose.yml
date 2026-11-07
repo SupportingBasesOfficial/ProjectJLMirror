@@ -1,4 +1,5 @@
 services:
+  # ── Database ────────────────────────────────────────────────────────────────
   db:
     image: timescale/timescaledb:2.17.2-pg16
     container_name: jlmirror-db
@@ -18,6 +19,104 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # ── Keycloak (OIDC identity provider) ───────────────────────────────────────
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0.7
+    container_name: jlmirror-keycloak
+    command: start --import-realm
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:-admin}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://db:5432/keycloak
+      KC_DB_USERNAME: ${POSTGRES_USER:-jlmirror}
+      KC_DB_PASSWORD: ${POSTGRES_PASSWORD}
+      KC_HTTP_ENABLED: "true"
+      KC_HTTP_PORT: "8080"
+      KC_HOSTNAME: ${KC_DOMAIN}
+      KC_PROXY_HEADERS: xforwarded
+    volumes:
+      - ./docker/keycloak:/opt/keycloak/data/import:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8080/health/ready || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+    restart: unless-stopped
+
+  # ── Database migrations (one-shot) ──────────────────────────────────────────
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: jlmirror-migrate
+    command: ["jlmirror-migrate"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-jlmirror}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-jlmirror}
+      DATABASE_MIGRATION_URL: postgresql://${POSTGRES_USER:-jlmirror}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-jlmirror}
+    restart: "no"
+
+  # ── FastAPI REST API (internal — BFF-facing only) ───────────────────────────
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: jlmirror-api
+    command: ["jlmirror-api"]
+    depends_on:
+      db:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    environment:
+      API_PORT: "8000"
+      DATABASE_URL: postgresql://${POSTGRES_APP_USER:-jlmirror_app}:${DB_PASSWORD}@db:5432/${POSTGRES_DB:-jlmirror}
+      DATABASE_MIGRATION_URL: postgresql://${POSTGRES_USER:-jlmirror}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-jlmirror}
+      ENVIRONMENT_CLASS: "environment.production@1"
+      BFF_INTERNAL_SECRET: ${BFF_INTERNAL_SECRET}
+      NOTIFICATION_CALLBACK_SECRET: ${NOTIFICATION_CALLBACK_SECRET}
+      OIDC_ISSUER: http://keycloak:8080/realms/${KEYCLOAK_REALM:-jlmirror}
+      OIDC_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-jlmirror-bff}
+      OIDC_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET}
+      OIDC_REDIRECT_URI: https://${PUBLIC_DOMAIN}/auth/callback
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY}
+      VAPID_CLAIMS_EMAIL: ${VAPID_CLAIMS_EMAIL}
+      BAO_ADDR: ${BAO_ADDR:-http://openbao:8200}
+      BAO_TOKEN: ${BAO_TOKEN}
+      BAO_CACHE_SECONDS: ${BAO_CACHE_SECONDS:-30}
+      EGRESS_ALLOW_HOSTS: ${EGRESS_ALLOW_HOSTS:-}
+      EGRESS_ALLOW_PRIVATE_IPS: ${EGRESS_ALLOW_PRIVATE_IPS:-false}
+      ALERTING_WEBHOOK_URL: ${ALERTING_WEBHOOK_URL:-}
+      WHATSAPP_API_URL: ${WHATSAPP_API_URL:-}
+      WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
+      ITSM_PROVIDER_URL: ${ITSM_PROVIDER_URL:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_TLS: ${SMTP_TLS:-starttls}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      SCHED_PROBLEM_SECONDS: ${SCHED_PROBLEM_SECONDS:-60}
+      SCHED_CURRENT_SECONDS: ${SCHED_CURRENT_SECONDS:-300}
+      SCHED_INVENTORY_SECONDS: ${SCHED_INVENTORY_SECONDS:-1800}
+      SCHED_METRICS_SECONDS: ${SCHED_METRICS_SECONDS:-3600}
+      SCHED_HISTORY_SECONDS: ${SCHED_HISTORY_SECONDS:-3600}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8000/health || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+    restart: unless-stopped
+
+  # ── Real-time gateway (G7-G11 WebSocket proxy) ──────────────────────────────
   gateway:
     build:
       context: .
@@ -27,13 +126,198 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      api:
+        condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_APP_USER:-jlmirror_app}:${POSTGRES_APP_PASSWORD:-app_password}@db:5432/${POSTGRES_DB:-jlmirror}
+      DATABASE_URL: postgresql://${POSTGRES_APP_USER:-jlmirror_app}:${DB_PASSWORD}@db:5432/${POSTGRES_DB:-jlmirror}
       GATEWAY_HOST: 0.0.0.0
       GATEWAY_PORT: "8000"
     ports:
       - "8000:8000"
     restart: unless-stopped
 
+  # ── Main BFF — G5 (identity + resources + metrics + problems) ───────────────
+  bff:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: jlmirror-bff
+    entrypoint: ["/bin/sh", "/app/docker/bff-entrypoint.sh"]
+    command:
+      - python
+      - apps/g5-problem-health/bff_server.py
+      - --host
+      - "0.0.0.0"
+      - --port
+      - "8080"
+      - --certfile
+      - /run/tls/cert.pem
+      - --keyfile
+      - /run/tls/key.pem
+    depends_on:
+      db:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    environment:
+      BFF_API_URL: ${BFF_API_URL:-http://api:8000}
+      BFF_INTERNAL_SECRET: ${BFF_INTERNAL_SECRET}
+      DATABASE_URL: postgresql://${POSTGRES_APP_USER:-jlmirror_app}:${DB_PASSWORD}@db:5432/${POSTGRES_DB:-jlmirror}
+      OIDC_ISSUER: http://keycloak:8080/realms/${KEYCLOAK_REALM:-jlmirror}
+      OIDC_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-jlmirror-bff}
+      OIDC_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET}
+      OIDC_REDIRECT_URI: https://${PUBLIC_DOMAIN}/auth/callback
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN}
+    ports:
+      - "8080:8080"
+    volumes:
+      - bff-tls:/run/tls
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sfk https://localhost:8080/healthz || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 15
+    restart: unless-stopped
+
+  # ── Monitoring source onboarding BFF — G2 ───────────────────────────────────
+  bff-onboard:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: jlmirror-bff-onboard
+    entrypoint: ["/bin/sh", "/app/docker/bff-entrypoint.sh"]
+    command:
+      - python
+      - apps/g2-monitoring-source-onboarding/bff_server.py
+      - --host
+      - "0.0.0.0"
+      - --port
+      - "8445"
+      - --certfile
+      - /run/tls/cert.pem
+      - --keyfile
+      - /run/tls/key.pem
+    depends_on:
+      db:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    environment:
+      BFF_API_URL: ${BFF_API_URL:-http://api:8000}
+      BFF_INTERNAL_SECRET: ${BFF_INTERNAL_SECRET}
+      DATABASE_URL: postgresql://${POSTGRES_APP_USER:-jlmirror_app}:${DB_PASSWORD}@db:5432/${POSTGRES_DB:-jlmirror}
+      OIDC_ISSUER: http://keycloak:8080/realms/${KEYCLOAK_REALM:-jlmirror}
+      OIDC_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-jlmirror-bff}
+      OIDC_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET}
+      OIDC_REDIRECT_URI: https://${PUBLIC_DOMAIN}/onboard/auth/callback
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN}
+    ports:
+      - "8445:8445"
+    volumes:
+      - bff-onboard-tls:/run/tls
+    restart: unless-stopped
+
+  # ── Background workers (profile: worker) ────────────────────────────────────
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: jlmirror-worker
+    command: ["python", "-m", "app.workers.run_all"]
+    profiles: ["worker"]
+    depends_on:
+      db:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_WORKER_USER:-jlmirror_worker}:${WORKER_DB_PASSWORD}@db:5432/${POSTGRES_DB:-jlmirror}
+      ENVIRONMENT_CLASS: "environment.production@1"
+      BAO_ADDR: ${BAO_ADDR:-http://openbao:8200}
+      BAO_TOKEN: ${BAO_TOKEN}
+      BAO_CACHE_SECONDS: ${BAO_CACHE_SECONDS:-30}
+      EGRESS_ALLOW_HOSTS: ${EGRESS_ALLOW_HOSTS:-}
+      EGRESS_ALLOW_PRIVATE_IPS: ${EGRESS_ALLOW_PRIVATE_IPS:-false}
+      PROVIDER_CA_FILE: ${PROVIDER_CA_FILE:-}
+      SCHED_PROBLEM_SECONDS: ${SCHED_PROBLEM_SECONDS:-60}
+      SCHED_CURRENT_SECONDS: ${SCHED_CURRENT_SECONDS:-300}
+      SCHED_INVENTORY_SECONDS: ${SCHED_INVENTORY_SECONDS:-1800}
+      SCHED_METRICS_SECONDS: ${SCHED_METRICS_SECONDS:-3600}
+      SCHED_HISTORY_SECONDS: ${SCHED_HISTORY_SECONDS:-3600}
+    restart: unless-stopped
+
+  # ── OpenBao secret store (profile: secrets) ──────────────────────────────────
+  openbao:
+    image: openbao/openbao:2.1.0
+    container_name: jlmirror-openbao
+    profiles: ["secrets"]
+    command: ["server", "-config=/vault/config/openbao.hcl"]
+    cap_add:
+      - IPC_LOCK
+    environment:
+      BAO_ADDR: http://0.0.0.0:8200
+    ports:
+      - "8200:8200"
+    volumes:
+      - ./docker/openbao:/vault/config:ro
+      - openbao-data:/vault/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8200/v1/sys/health | grep -qE '\"initialized\":true|\"sealed\":true' || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+    restart: unless-stopped
+
+  # ── OpenBao initializer / unsealer (profile: secrets, one-shot) ─────────────
+  bao-init:
+    image: openbao/openbao:2.1.0
+    container_name: jlmirror-bao-init
+    profiles: ["secrets"]
+    entrypoint: ["/bin/sh", "/docker/bao-init.sh"]
+    depends_on:
+      openbao:
+        condition: service_healthy
+    environment:
+      BAO_ADDR: ${BAO_ADDR:-http://openbao:8200}
+      BAO_TOKEN: ${BAO_TOKEN:-}
+      OPENBAO_UNSEAL_KEY_PATH: ${OPENBAO_UNSEAL_KEY_PATH:-/secrets/openbao/unseal.key}
+    volumes:
+      - ./docker:/docker:ro
+      - ./secrets:/secrets
+    restart: "no"
+
+  # ── Caddy reverse proxy (TLS termination + routing) ─────────────────────────
+  caddy:
+    image: caddy:2.9.1-alpine
+    container_name: jlmirror-caddy
+    depends_on:
+      - api
+      - gateway
+      - bff
+      - bff-onboard
+      - keycloak
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN}
+      KC_DOMAIN: ${KC_DOMAIN}
+      CADDY_ACME_EMAIL: ${CADDY_ACME_EMAIL}
+    volumes:
+      - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+
 volumes:
   jlmirror-db-data:
+  openbao-data:
+  caddy-data:
+  caddy-config:
+  bff-tls:
+  bff-onboard-tls:

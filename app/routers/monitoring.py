@@ -28,7 +28,7 @@ from jlmirror_monitoring.source import (
     plan_source_creation,
 )
 
-from app.context import build_tenant_context, resolve_dev_principal
+from app.context import build_tenant_context, resolve_principal
 from app.db import get_pool, set_tenant_context
 
 router = APIRouter()
@@ -58,7 +58,7 @@ class CreateSourceResponse(BaseModel):
 def create_monitoring_source(
     body: CreateSourceRequest,
     context: Annotated[Any, Depends(build_tenant_context)],
-    principal: Annotated[Any, Depends(resolve_dev_principal)],
+    principal: Annotated[Any, Depends(resolve_principal)],
 ) -> CreateSourceResponse:
     """Create a monitoring source (Zabbix provider) for the tenant."""
     if context is None:

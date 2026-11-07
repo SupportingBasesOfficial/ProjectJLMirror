@@ -65,7 +65,7 @@ async function main(){
       item.monitoring_resource_id==="resource-101"&&
       item.health_class==="degraded"&&
       item.evidence_state==="current"&&
-      item.problem_refs.includes("problem-1")
+      item.reason_refs.includes("problem-1")
     );
     root.dataset.e2eResult=ok?"g5-health-pass":"fail";
     return;

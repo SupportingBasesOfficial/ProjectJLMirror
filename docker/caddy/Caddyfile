@@ -1,0 +1,36 @@
+# Argos — Caddy reverse proxy
+# PUBLIC_DOMAIN: main app domain (BFF + API)
+# KC_DOMAIN: Keycloak authentication domain
+
+{
+	email {$CADDY_ACME_EMAIL}
+}
+
+{$PUBLIC_DOMAIN} {
+	# WebSocket/real-time gateway (G7-G11)
+	handle /gateway* {
+		reverse_proxy gateway:8000
+	}
+
+	# Main BFF (G5 — identity, resources, metrics, problems)
+	# BFF runs HTTPS internally (self-signed); skip TLS verification.
+	handle {
+		reverse_proxy bff:8080 {
+			transport http {
+				tls_insecure_skip_verify
+			}
+		}
+	}
+}
+
+# Monitoring source onboarding BFF (G2) — optional subdomain routing.
+# Remove or adjust if G2 is served at a path under PUBLIC_DOMAIN instead.
+# onboard.{$PUBLIC_DOMAIN} {
+# 	reverse_proxy bff-onboard:8445 {
+# 		transport http { tls_insecure_skip_verify }
+# 	}
+# }
+
+{$KC_DOMAIN} {
+	reverse_proxy keycloak:8080
+}

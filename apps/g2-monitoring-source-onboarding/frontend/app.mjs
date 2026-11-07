@@ -25,7 +25,7 @@ async function createSource(tenantId, caseName) {
         "Accept": "application/json",
         "Content-Type": "application/json",
         "Idempotency-Key": "browser-" + caseName,
-        "X-JLMirror-CSRF": csrf || ""
+        "X-Argos-CSRF": csrf || ""
       },
       body: JSON.stringify({
         provider_profile: "zabbix",

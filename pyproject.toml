@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "jlmirror"
 version = "0.1.0"
-description = "JLMIRROR — enterprise-grade multi-tenant platform for infrastructure monitoring, operational intelligence, IT service management, automation, governance, and extensible integrations."
+description = "Argos — enterprise-grade multi-tenant platform for infrastructure monitoring, operational intelligence, IT service management, automation, governance, and extensible integrations."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "Proprietary" }

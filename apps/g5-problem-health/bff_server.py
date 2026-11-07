@@ -13,8 +13,11 @@ from urllib.parse import parse_qs, unquote, urlparse
 ROOT = Path(__file__).resolve().parents[2]
 APP = Path(__file__).resolve().parent
 FRONTEND = APP / "frontend"
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(APP))
+
+import os
 
 from current_authorization import BoundProblemHealthAuthorization
 from problem_health import HealthRecord, ProblemHealthView, ProblemRecord
@@ -54,6 +57,7 @@ def _load_g4():
 G4 = _load_g4()
 G1 = G4.G1
 G5_CASE_COOKIE = "jlmirror_g5_case"
+_BFF_API_URL = os.environ.get("BFF_API_URL", "")
 
 
 def utcnow() -> datetime:
@@ -526,11 +530,15 @@ class G5Server(G4.G4Server):
             pg=pg,
             fixture_memory=fixture_memory,
         )
-        self.g5_problem_health = (
-            FixtureProblemHealthReadPort()
-            if fixture_memory
-            else PgProblemHealthReadPort(pg)
-        )
+        if _BFF_API_URL:
+            from apps.shared.bff_db import PsycopgPg
+            self.g5_problem_health = PgProblemHealthReadPort(PsycopgPg())
+        else:
+            self.g5_problem_health = (
+                FixtureProblemHealthReadPort()
+                if fixture_memory
+                else PgProblemHealthReadPort(pg)
+            )
 
 
 class Handler(G4.Handler):

@@ -10,6 +10,8 @@ WORKDIR /app
 # Install system dependencies for psycopg (binary wheel avoids libpq build).
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq5 \
+    openssl \
+    curl \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Python dependencies first (better layer caching).

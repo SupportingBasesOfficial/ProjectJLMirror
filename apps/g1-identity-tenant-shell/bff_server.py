@@ -634,7 +634,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _handle_logout(self) -> None:
         origin_values = self.headers.get_all("Origin", [])
-        csrf_headers = self.headers.get_all("X-JLMirror-CSRF", [])
+        csrf_headers = self.headers.get_all("X-Argos-CSRF", [])
         session = self._single_cookie(SESSION_COOKIE)
         csrf_cookie = self._single_cookie(CSRF_COOKIE)
         if (

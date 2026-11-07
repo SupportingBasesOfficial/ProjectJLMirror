@@ -1,4 +1,4 @@
-"""JLMIRROR FastAPI application entry point.
+"""Argos FastAPI application entry point.
 
 Implements the modular monolith API (ADR-001) with a versioned HTTP API
 (ADR-007). Each bounded context exposes its own router under ``app/routers/``.
@@ -34,7 +34,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="JLMIRROR API",
+    title="Argos API",
     description=(
         "Enterprise-grade multi-tenant platform for infrastructure monitoring, "
         "operational intelligence, IT service management, automation, governance, "

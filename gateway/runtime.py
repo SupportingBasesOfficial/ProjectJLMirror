@@ -104,7 +104,7 @@ def main() -> int:
     ProxyHandler.gate_ports = {g: _GATE_INTERNAL_PORTS[g] for g in active_gates}
 
     server = ThreadingHTTPServer((host, proxy_port), ProxyHandler)
-    print(f"JLMirror gateway proxy listening on http://{host}:{proxy_port}")
+    print(f"Argos gateway proxy listening on http://{host}:{proxy_port}")
     print(f"Routes: {' · '.join(active_gates)}")
 
     def _shutdown(sig, frame):

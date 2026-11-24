@@ -1,5 +1,5 @@
 # Argos — Documento de Estado e Referência de Desenvolvimento
-> **Fonte de verdade** | Atualizado: 2026-11-09 | Auditado diretamente no código
+> **Fonte de verdade** | Atualizado: 2026-11-24 | Auditado diretamente no código
 
 ---
 
@@ -436,8 +436,8 @@ async def criar(request: Request, body: MeuItem) -> dict:
 | TV Mode | `TVModePage.tsx` | — | g1/025 | ✅ |
 | Custom Dashboard | `CustomDashboardPage.tsx` | `layout.py` | g1/026 | ✅ server-side |
 | Teia (visualização) | `TeiaPage.tsx` | `tenant.py` + `monitoring.py` | — | ⚠️ PARCIAL (1 tenant) |
-| **Billing** | ❌ sem página | `billing.py` | g1/038 | ⚠️ backend ✅, frontend ❌ |
-| **Helpdesk** | ❌ sem página | `helpdesk.py` | g1/037 | ⚠️ backend ✅, frontend ❌ |
+| **Billing** | `BillingPage.tsx` | `billing.py` | g1/038 | ✅ summary tiles, usage meters, invoice CRUD, fmtCents BRL/USD |
+| **Helpdesk** | `HelpDeskPage.tsx` | `helpdesk.py` | g1/037 | ✅ tickets, SLA, status tabs, comments, internal notes |
 | Push Notifications | — (via AccountSecurity) | `push.py` | g1/034 | ✅ backend + SW |
 
 ### Segurança e infraestrutura
@@ -474,7 +474,9 @@ async def criar(request: Request, body: MeuItem) -> dict:
 | `test_g1_integration.py` / `test_g1_unit.py` | Schema g1 |
 | `test_itsm.py` | ITSM flow |
 | `test_outbox*.py` / `test_scheduler.py` | Workers, outbox |
-| ❌ Sem cobertura | config_drift, feature_flags, tenant_settings, apm, push, account_security, executive, oncall |
+| `test_wave_routers.py` | feature_flags, config_drift, tenant_settings, apm, push, account_security (LGPD+MFA), executive, client_portal |
+| `test_noc_stream.py` | SSE NOC stream — content-type, shape, headers, multi-tick, auth gate |
+| `test_cross_tenant_isolation.py` | IDOR cross-tenant: billing, helpdesk, reports, alerting list scope |
 
 ---
 
@@ -484,18 +486,15 @@ async def criar(request: Request, body: MeuItem) -> dict:
 
 | # | Item | Detalhe | Tipo |
 |---|---|---|---|
-| 1 | **HelpDeskPage.tsx** | `helpdesk.py` existe (tickets, SLA, categorias, comments). Sem página frontend | Frontend |
-| 2 | **Billing — página frontend** | `billing.py` existe (invoice CRUD: draft→open→paid/void, summary, line_items). Sem página | Frontend |
-| 3 | **Teia cross-tenant (Platform Admin)** | `TeiaPage.tsx` existe mas scoped a 1 tenant. Platform Admin precisa ver TODOS os tenants/users/adapters/dispositivos em árvore global interativa | Frontend + API |
-| 4 | **Device view — layout customizável** | Polir visualização de dispositivos: cards e gráficos reposicionáveis, persistência server-side da configuração por usuário/tenant | Frontend |
-| 5 | **Fluxo criação/restauração de contas** | Fluxo completo por tipo: Platform Admin, Admin MSP, Cliente Monitorado, TV Mode login — criação, convite, restauração de acesso | Frontend + API |
+| 1 | **Teia cross-tenant (Platform Admin)** | `TeiaPage.tsx` existe mas scoped a 1 tenant. Platform Admin precisa ver TODOS os tenants/users/adapters/dispositivos em árvore global interativa | Frontend + API |
+| 2 | **Device view — layout customizável** | Polir visualização de dispositivos: cards e gráficos reposicionáveis, persistência server-side da configuração por usuário/tenant | Frontend |
+| 3 | **Fluxo criação/restauração de contas** | Fluxo completo por tipo: Platform Admin, Admin MSP, Cliente Monitorado, TV Mode login — criação, convite, restauração de acesso | Frontend + API |
 
 ### MÉDIA PRIORIDADE (qualidade e segurança)
 
 | # | Item | Detalhe |
 |---|---|---|
-| 6 | **Testes — routers sem cobertura** | config_drift, feature_flags, tenant_settings, apm, push, account_security, executive, oncall |
-| 7 | **RLS formal no ITSM** | Atualmente só filtros de código — risco de vazamento se houver bug no WHERE |
+| 6 | **RLS formal no ITSM** | Atualmente só filtros de código — risco de vazamento se houver bug no WHERE |
 
 ### PRÉ-PRODUÇÃO (obrigatório antes do piloto)
 
@@ -540,7 +539,7 @@ async def criar(request: Request, body: MeuItem) -> dict:
 - Profile: falta avatar, sessões ativas com revogação
 - Predictions: falta lifecycle (mitigate/occurred/false-positive)
 - Settings: falta usage stats, modules on/off por tenant
-- Helpdesk: falta página frontend
+- Helpdesk: falta recovery codes para MFA (TOTP existe, recovery não)
 
 ### BLOQUEADO — decisão explícita
 

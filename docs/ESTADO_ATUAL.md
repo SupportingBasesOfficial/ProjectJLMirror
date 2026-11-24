@@ -488,7 +488,7 @@ async def criar(request: Request, body: MeuItem) -> dict:
 | # | Item | Detalhe | Tipo |
 |---|---|---|---|
 | 1 | ~~**Teia cross-tenant (Platform Admin)**~~ | ✅ **Implementado 2026-11-24** — `GET /api/v1/platform/teia` + `PlatformTeiaPage.tsx`; Shell.tsx branch em `is_platform_admin`; source_count via `asyncio.gather` com `db_tenant_connection` por tenant | Frontend + API |
-| 2 | **Device view — layout customizável** | Polir visualização de dispositivos: cards e gráficos reposicionáveis, persistência server-side da configuração por usuário/tenant | Frontend |
+| 2 | ~~**Device view — layout customizável**~~ | ✅ **Implementado 2026-11-24** — `SECTION_DEFS` + `SectionHeader` (↑↓ + eye toggle); `sectionOrder`/`hiddenSections` state; `DeviceDetail.tsx` return() refatorado com `sectionOrder.map`; persistência via `GET/PUT /api/v1/layout?view_type=device_panel` | Frontend |
 | 3 | **Fluxo criação/restauração de contas** | Fluxo completo por tipo: Platform Admin, Admin MSP, Cliente Monitorado, TV Mode login — criação, convite, restauração de acesso | Frontend + API |
 
 ### MÉDIA PRIORIDADE (qualidade e segurança)

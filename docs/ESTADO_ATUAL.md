@@ -420,7 +420,7 @@ async def criar(request: Request, body: MeuItem) -> dict:
 | Tenant Settings | `TenantSettingsPage.tsx` | `tenant_settings.py` | g1/032 | ✅ |
 | Account Security / MFA | `AccountSecurityPage.tsx` | `account_security.py` | g1/030 | ✅ TOTP + LGPD |
 | API Keys | `ApiKeysPage.tsx` | `api_keys.py` | g1/013 | ✅ |
-| Equipe / Usuários | `TeamPage.tsx` + `UsersAdminPage.tsx` | `tenant.py` | g1/004 | ✅ |
+| Equipe / Usuários | `TeamPage.tsx` + `UsersAdminPage.tsx` | `tenant.py` + `user_admin.py` | g1/004 | ✅ |
 | Auditoria | `AuditPage.tsx` | `observability.py` | g1/002 | ✅ |
 | Bug Reports | `BugReportsPage.tsx` | `bugreport.py` | g1/025 | ✅ |
 | Branding | parte de `TenantSettingsPage.tsx` | `branding.py` | g1/014 | ✅ |
@@ -489,7 +489,7 @@ async def criar(request: Request, body: MeuItem) -> dict:
 |---|---|---|---|
 | 1 | ~~**Teia cross-tenant (Platform Admin)**~~ | ✅ **Implementado 2026-11-24** — `GET /api/v1/platform/teia` + `PlatformTeiaPage.tsx`; Shell.tsx branch em `is_platform_admin`; source_count via `asyncio.gather` com `db_tenant_connection` por tenant | Frontend + API |
 | 2 | ~~**Device view — layout customizável**~~ | ✅ **Implementado 2026-11-24** — `SECTION_DEFS` + `SectionHeader` (↑↓ + eye toggle); `sectionOrder`/`hiddenSections` state; `DeviceDetail.tsx` return() refatorado com `sectionOrder.map`; persistência via `GET/PUT /api/v1/layout?view_type=device_panel` | Frontend |
-| 3 | **Fluxo criação/restauração de contas** | Fluxo completo por tipo: Platform Admin, Admin MSP, Cliente Monitorado, TV Mode login — criação, convite, restauração de acesso | Frontend + API |
+| 3 | ~~**Fluxo completo de gestão de contas**~~ | ✅ **Implementado 2026-11-24** — `api/routers/user_admin.py` com `GET/POST /api/v1/admin/users`, PATCH profile, PATCH role, POST deactivate/reactivate/reset-password, DELETE; TV Mode via `GET/POST /api/v1/admin/display-tokens` + retire; `UsersAdminPage.tsx` paths corrigidos de `/api/admin/` → `/api/v1/admin/`; Keycloak rollback automático em falha de DB; delete seguro (remove membro do tenant, só deleta KC se zero memberships restantes) | Frontend + API |
 
 ### MÉDIA PRIORIDADE (qualidade e segurança)
 

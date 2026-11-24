@@ -1,0 +1,1242 @@
+# Argos — Documento de Estado e Referência de Desenvolvimento
+> **Fonte de verdade** | Atualizado: 2026-11-09 | Auditado diretamente no código
+
+---
+
+## 1. O Produto
+
+**Nome do produto:** Argos  
+**Empresa operadora:** JL Informática  
+**Tipo:** Plataforma SaaS B2B multi-tenant de monitoramento e operações de TI  
+**Não é:** um frontend de Zabbix, um MVP descartável, uma ferramenta interna
+
+O Argos é vendido para múltiplas empresas (50+). Cada empresa é um **tenant** isolado. A JL Informática é a operadora — tem acesso privilegiado cross-tenant para gerenciar a plataforma e os clientes.
+
+### Identidade visual
+
+| Token | Hex | Uso |
+|---|---|---|
+| Azul JL | `#1b3f82` | Empresa JL Informática |
+| Azul escuro | `#122a58` | Variação escura |
+| Teal Argos/JLMirror | `#0b5c50` | Produto — fundo claro |
+| Teal claro | `#2dd4c0` | Destaque em fundo escuro |
+| Cinza secundário | `#4a5568` | Texto secundário no wordmark |
+
+**Ícone JL** = mesmo mark para empresa e produto; a **cor** diferencia (azul = JL empresa, teal = Argos produto). O M foi testado e rejeitado. Fonte: Inter (Google Fonts).
+
+---
+
+## 2. Arquitetura
+
+### Dois repositórios — papéis distintos
+
+| Repo | Caminho | GitHub | Papel |
+|---|---|---|---|
+| **ReadyJLMirror** | `C:\Projects\ReadyJLMirror` | `SupportingBasesOfficial/ReadyJLMirror` | Produto rodando — código, deploy, testes |
+| **JLMIRROR-PROD** | `C:\Users\maure\OneDrive\Projects\JLMIRROR-PROD` | `SupportingBasesOfficial/ProjectJLMirror` | Especificação — ADRs, fases arquiteturais, governance |
+
+> **Regra**: JLMIRROR-PROD define **o que** deve ser feito. ReadyJLMirror **implementa**. Nunca deixar o código histórico virar autoridade de arquitetura.
+
+### Stack técnica (ReadyJLMirror)
+
+| Camada | Tecnologia | Versão |
+|---|---|---|
+| API backend | FastAPI | ≥0.115 |
+| Servidor ASGI | Uvicorn | ≥0.30 |
+| Driver DB | psycopg3 (async) | ≥3.2 |
+| Validação | Pydantic v2 | ≥2.7 |
+| HTTP client | httpx | ≥0.27 |
+| JWT | PyJWT[crypto] | ≥2.8 |
+| SSH | paramiko | ≥3.4 |
+| IA (AIOps) | anthropic | ≥0.40 |
+| DB | TimescaleDB 2.17.2 (PostgreSQL 16) | — |
+| Identidade | Keycloak 26.0 | — |
+| Secrets | OpenBao (Vault fork) | latest |
+| Provider | Zabbix 7.4 | — |
+| Frontend | React + TypeScript + Vite + Tailwind | — |
+| i18n | react-i18next | — |
+| Data fetching | TanStack Query | — |
+| Python runtime | ≥3.11 | — |
+
+### Serviços e portas
+
+| Serviço | Porta host | Porta interna | Descrição |
+|---|---|---|---|
+| **BFF** | **8080** | 8080 | Ponto de entrada público — sessão, OIDC, proxy para API |
+| **API** | 8000 | 8000 | Backend FastAPI — sem exposição direta ao browser |
+| **DB** | 5434 | 5432 | TimescaleDB (PostgreSQL) |
+| **Keycloak** | 8180 | 8080 | OIDC/SSO — porta interna Docker é 8080, não 8180 |
+| **OpenBao** | — | 8200 | Secrets vault — sem binding de porta para o host |
+| **Worker** | — | — | Background jobs — sem porta |
+
+> **Crítico**: Keycloak interno (`KEYCLOAK_INTERNAL_URL`) usa `http://keycloak:8080` (porta interna), nunca `8180`. A porta 8180 é apenas o mapeamento para o host.
+
+### Fluxo de comunicação
+
+```
+Browser
+  │
+  ▼
+BFF (:8080)          ← único ponto público
+  │  - gerencia sessão Keycloak (OIDC)
+  │  - assina contexto com HMAC (BFF_INTERNAL_SECRET)
+  │  - rate limiting de sessão
+  │  - injeta header X-JLMirror-Context → API
+  │
+  ▼
+API (:8000)          ← interno, nunca direto do browser
+  │  - valida header HMAC do BFF
+  │  - resolve permissões (effective_permissions)
+  │  - aplica RLS via GUC jlmirror.tenant_id
+  │  - executa lógica de domínio
+  │
+  ▼
+TimescaleDB (:5432)  ← schemas: g1, monitoring, alerting, itsm, aiops
+  │  - RLS em monitoring.* e alerting.*
+  │  - worker usa role jlmirror_worker (grants separados)
+  │
+  ▼
+Zabbix 7.4           ← provider externo (adapter, não domínio)
+  │  - acessado apenas pelo Worker via API Zabbix
+  │  - tokens armazenados em /run/secret-bindings
+  │  - NUNCA aparece como identidade pública da plataforma
+```
+
+```
+Worker
+  - poll de outbox (5s interval, batch 10)
+  - executa jobs: sync Zabbix, automação SSH, webhooks, AIOps
+  - usa role jlmirror_worker (somente leitura de credenciais)
+  - acessa Keycloak para notificações
+  - acessa API para sink de webhooks
+```
+
+---
+
+## 3. Autenticação e Autorização
+
+### Fluxo de autenticação normal (produção)
+
+```
+1. Browser → GET /auth/login → BFF
+2. BFF → redirect para Keycloak (OIDC Authorization Code Flow)
+3. Keycloak autentica → redirect com code para BFF callback
+4. BFF troca code por access_token + refresh_token (confidential client)
+5. BFF cria sessão server-side + cookie seguro
+6. Tokens Keycloak NUNCA chegam ao browser JavaScript
+7. A cada request: BFF valida sessão → assina contexto HMAC → repassa à API
+```
+
+### Dev Auth Bypass (`DEV_AUTH_BYPASS=true`)
+
+Ativo em desenvolvimento. Permite login sem Keycloak:
+
+```
+GET /auth/dev-login?subject=<subject>
+```
+
+Subjects disponíveis (definidos em `sql/g1/999_seed_e2e_test_users.sql`):
+
+| Subject | Persona | Tenant | Role |
+|---|---|---|---|
+| `platform-admin` | JL Platform Admin | todos | platform_admin_principal |
+| `msp-admin` | MSP Alpha Admin | msp-alpha + grant tenant:a | admin |
+| `msp-operator` | MSP Operator | msp-alpha + grant tenant:a | operator |
+| `dev-admin` | Dev Admin | tenant:dev | admin |
+| `dev-operator` | Dev Operator | tenant:dev | operator |
+| `dev-viewer` | Dev Viewer | tenant:dev | viewer |
+| `dev-auditor` | Dev Auditor | tenant:dev | auditor |
+| `client-admin` | Client A Admin | tenant:a | admin |
+| `client-viewer` | Client A Viewer | tenant:a | viewer |
+| `multi-tenant` | Multi-Tenant | tenant:dev (op) + tenant:a (viewer) | misto |
+
+> **NUNCA** definir `DEV_AUTH_BYPASS=true` em produção. Só funciona quando `APP_ENVIRONMENT=development`.
+
+### Modelo de permissões (`shared/access.py`)
+
+**Permissões disponíveis** (vocabulário completo):
+```
+tenant:read      tenant:admin
+monitoring:read  monitoring:operate
+alerting:read    alerting:operate
+observability:read  audit:read
+```
+
+**Roles e suas permissões:**
+
+| Role | Permissões |
+|---|---|
+| `admin` / `tenant_admin` | TODAS (TENANT_ALL) |
+| `operator` / `member` | tenant:read, monitoring:r+op, alerting:r+op, observability:read, audit:read |
+| `viewer` | tenant:read, monitoring:read, alerting:read, observability:read |
+| `auditor` | tenant:read, observability:read, audit:read, monitoring:read |
+| `display_principal` | tenant:read, monitoring:read, alerting:read, observability:read |
+
+**Função central:** `effective_permissions(conn, principal_id, tenant_id) → frozenset[str]`
+
+Resolve em ordem:
+1. Verifica `kind` do principal (platform_admin → TENANT_ALL, display → DISPLAY_PERMISSIONS)
+2. Une permissões de `g1.tenant_memberships` (roles padrão e custom)
+3. Une permissões de `g1.delegated_grants` (grants ativos com janela de tempo)
+4. Platform admin sempre recebe TENANT_ALL além do cross-tenant reach
+
+**Três formas legais de um principal acessar um tenant:**
+1. Membership direto (`g1.tenant_memberships`)
+2. Delegated grant ativo (`g1.delegated_grants`)
+3. Principal é `platform_admin_principal`
+
+---
+
+## 4. Banco de Dados
+
+### Schemas
+
+| Schema | Papel |
+|---|---|
+| `g1` | Identidade, tenants, memberships, billing, automation, ITSM, etc. |
+| `monitoring` | Fontes, hosts, métricas, estados de saúde, histórico |
+| `alerting` | Alertas, políticas, transições, escalonamento |
+| `itsm` | Incidentes ITSM (G10), incident response (G11) |
+| `aiops` | Findings de AIOps (G12) |
+
+### RLS (Row Level Security)
+
+| Schema | Status | Mecanismo |
+|---|---|---|
+| `monitoring.*` (29 tabelas) | ✅ FORCE RLS | GUC `jlmirror.tenant_id` via `set_config()` |
+| `alerting.*` (7 tabelas) | ✅ FORCE RLS | Mesmo mecanismo |
+| `itsm.*` | ⚠️ SEM RLS formal | Isolamento via filtro `WHERE tenant_id = %s` no código |
+| `g1.*` | Misto | RLS em tabelas críticas; demais filtram por tenant_id |
+
+**Como funciona o RLS no código:**
+```python
+# Para queries tenant-scoped em monitoring/alerting:
+async with db_tenant_connection(tenant_id) as conn:
+    # GUC jlmirror.tenant_id já está definido — RLS aplica automaticamente
+    result = await conn.execute("SELECT * FROM monitoring.monitoring_source")
+
+# Para queries sem RLS (g1 tables, platform admin):
+async with db_connection() as conn:
+    result = await conn.execute("SELECT * FROM g1.tenants WHERE tenant_id = %s", (tid,))
+```
+
+### Migrations SQL
+
+As migrations ficam em `sql/` e são aplicadas pelo script `migrate` em ordem. Numeração sequencial por schema. Atualmente:
+- `sql/g1/001` → `039` (última: automação SSH credentials)
+- `sql/monitoring/001` → `025`
+- `sql/alerting/001` → `006`
+- `sql/aiops/001` → `002`
+- `sql/z_integration/001` → `017`
+
+**Para aplicar migrations:** migrations são aplicadas automaticamente no `docker compose up` pelo serviço `migrate`.
+
+---
+
+## 5. Variáveis de Ambiente
+
+| Variável | Padrão dev | Produção | Descrição |
+|---|---|---|---|
+| `APP_ENVIRONMENT` | `development` | `production` | Controla fail-close de secrets |
+| `DB_HOST` | `localhost` | endereço do DB | — |
+| `DB_PORT` | `5432` | — | Porta interna Docker |
+| `DB_NAME` | `jlmirror` | — | — |
+| `DB_USER` | `jlmirror_app` | — | Role da aplicação |
+| `DB_PASSWORD` | `jlmirror_dev` | **obrigatório** | Ou arquivo em SECRETS_DIR |
+| `BFF_INTERNAL_SECRET` | `dev-internal-secret-change-me` | **obrigatório** | HMAC BFF→API |
+| `KEYCLOAK_INTERNAL_URL` | `http://localhost:8180` | URL interna | Em Docker: `http://keycloak:8080` |
+| `KEYCLOAK_PUBLIC_URL` | `http://localhost:8180` | URL pública | Para redirect do browser |
+| `KEYCLOAK_CLIENT_SECRET` | `dev-bff-secret-change-me` | **obrigatório** | Secret do client OIDC |
+| `DEV_AUTH_BYPASS` | `true` | **false OBRIGATÓRIO** | Bypass de autenticação — dev only |
+| `VAPID_PRIVATE_KEY` | — | **obrigatório** | Web Push |
+| `VAPID_PUBLIC_KEY` | — | **obrigatório** | Web Push |
+| `EGRESS_ALLOW_HOSTS` | — | lista allowlist | Hosts permitidos para egress (automação) |
+| `EGRESS_ALLOW_PRIVATE_IPS` | — | **nunca `true` em prod** | Permite IPs privados — só dev |
+| `ALERTING_WEBHOOK_URL` | `http://api:8000/dev/outbox-sink` | URL real | Sink do worker de alertas |
+| `TLS_CERT_FILE` | — | path do cert | TLS no BFF — pendente |
+| `TLS_KEY_FILE` | — | path da key | TLS no BFF — pendente |
+
+**Secrets via arquivo** (padrão Docker Secrets): `SECRETS_DIR` (default `/run/secrets`). Arquivos montados no container sobrescrevem variáveis de ambiente. Fora de `development`, ausência de secret causa falha no startup.
+
+---
+
+## 6. Padrões de Código
+
+### Estrutura de um novo router
+
+```python
+# api/routers/meu_modulo.py
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel
+from shared import access
+from shared.db import db_tenant_connection, db_connection
+
+router = APIRouter(prefix="/api/v1/meu-modulo", tags=["meu-modulo"])
+
+# Helper padrão para extrair tenant do contexto injetado pelo BFF
+def _require_tenant(request: Request) -> str:
+    ctx = getattr(request.state, "jlmirror_context", None) or {}
+    tid = ctx.get("tenant_id")
+    if not tid:
+        raise HTTPException(status_code=403, detail="tenant context required")
+    return tid
+
+# Para endpoints que exigem permissão específica:
+async def _require_perm(request: Request, perm: str) -> tuple[str, str]:
+    ctx = getattr(request.state, "jlmirror_context", None) or {}
+    principal_id = ctx.get("principal_id")
+    tenant_id = ctx.get("tenant_id")
+    if not principal_id or not tenant_id:
+        raise HTTPException(status_code=403)
+    async with db_connection() as conn:
+        perms = await access.effective_permissions(conn, principal_id, tenant_id)
+    if perm not in perms:
+        raise HTTPException(status_code=403, detail=f"{perm} required")
+    return principal_id, tenant_id
+
+class MeuItem(BaseModel):
+    nome: str
+    valor: int = 0
+
+@router.get("")
+async def listar(request: Request) -> list[dict]:
+    tenant_id = _require_tenant(request)
+    async with db_tenant_connection(tenant_id) as conn:  # RLS ativo
+        cur = await conn.execute(
+            "SELECT item_id, nome FROM g1.meu_item WHERE tenant_id = %s",
+            (tenant_id,)
+        )
+        rows = await cur.fetchall()
+    return [{"item_id": r[0], "nome": r[1]} for r in rows]
+
+@router.post("", status_code=201)
+async def criar(request: Request, body: MeuItem) -> dict:
+    principal_id, tenant_id = await _require_perm(request, "tenant:admin")
+    async with db_connection() as conn:
+        item_id = str(uuid.uuid4())
+        await conn.execute(
+            "INSERT INTO g1.meu_item (item_id, tenant_id, nome) VALUES (%s, %s, %s)",
+            (item_id, tenant_id, body.nome)
+        )
+    return {"item_id": item_id}
+```
+
+### Passo a passo para adicionar uma feature completa
+
+```
+1. SQL migration
+   sql/g1/0NN_nome.sql
+   - CREATE TABLE com tenant_id NOT NULL e FK para g1.tenants
+   - GRANT SELECT, INSERT, UPDATE ON ... TO jlmirror_app
+   - Se worker precisar: GRANT SELECT ON ... TO jlmirror_worker
+   - Índice em (tenant_id, campo_relevante)
+
+2. API router
+   api/routers/nome.py
+   - router = APIRouter(prefix="/api/v1/nome")
+   - Registrar em api/main.py: app.include_router(nome.router)
+
+3. Frontend page
+   frontend/src/pages/NomePage.tsx
+   - Registrar em Shell.tsx: import + VIEW_TO_PATH entry + route case
+
+4. Testes
+   tests/test_nome.py
+   - pytestmark: pytest.mark.integration + asyncio(loop_scope="module")
+   - fixture api_client com patch("api.main._verify_bff_context")
+   - skip automático quando DB não alcançável
+```
+
+### `db_tenant_connection` vs `db_connection`
+
+| Função | Quando usar |
+|---|---|
+| `db_tenant_connection(tenant_id)` | Queries em `monitoring.*` ou `alerting.*` (FORCE RLS ativo) — obrigatório |
+| `db_connection()` | Queries em `g1.*`, plataforma, platform admin cross-tenant |
+
+---
+
+## 7. Personas e o que cada uma vê
+
+### 4 perfis de operação
+
+| Persona | Descrição | Visibilidade |
+|---|---|---|
+| **JL Platform Admin** | JL Informática — donos da plataforma | TUDO: todos tenants, billing, infra global, configurações globais |
+| **MSP (fonte própria)** | MSP que traz o próprio Zabbix | Seus clientes e os dados deles — não vê infra da JL |
+| **MSP (serviço gerenciado)** | JL opera a coleta; MSP acessa painel | Dados dos clientes — JL é "invisível" |
+| **Auto-gerenciado** | Empresa que monitora a própria infra | Só o próprio ambiente |
+
+### Perfis de uso dentro de cada tenant
+
+| Perfil | O que precisa | Tela principal |
+|---|---|---|
+| NOC Técnico | O que está quebrando agora | NOC Dashboard |
+| Analista de Infra | Drill-down, histórico, dependências | Monitoramento, Inventário, Infra |
+| Gestor de TI | SLA, tickets, custo, capacidade | Executive Dashboard, SLA, FinOps |
+| Segurança / Compliance | Audit log, vulnerabilidades, patches | Auditoria, AIOps |
+| Desenvolvedor interno | APM, traces, logs | APM |
+| Diretor / C-level | Verde / amarelo / vermelho, sem técnico | Executive Dashboard |
+
+### Cliente final (em todos os modelos)
+- Acessa via `/portal` (sem autenticação de tenant)
+- Vê: status do próprio ambiente, alertas, SLA, pode abrir chamado
+- Nunca acessa dados de outros clientes
+
+---
+
+## 8. Estado da Implementação — O que existe
+
+### Frontend e API (confirmado no código — 2026-11-09)
+
+| Módulo | Página | Router API | SQL | Estado |
+|---|---|---|---|---|
+| NOC Dashboard | `NOCDashboard.tsx` | `monitoring.py` | monitoring/* | ✅ |
+| Alertas | `AlertsPage.tsx` + `AlertDetail.tsx` | `alerting.py` | alerting/001-005 | ✅ |
+| Políticas de Alerta | `AlertPoliciesPage.tsx` | `alerting.py` | alerting/006 | ✅ |
+| Incidentes ITSM (G10) | `IncidentsPage.tsx` | `itsm.py` | z_integration/005-006 | ✅ |
+| Incident Response (G11) | `IncidentResponsePage.tsx` | `incident_response.py` | z_integration/008-009 | ✅ |
+| Changes / RFC | `ITSMPage.tsx` | `changes.py` | g1/015 | ✅ |
+| SLA | `SLAPage.tsx` | `sla.py` | g1/016 | ✅ |
+| Automação (webhook + SSH) | `AutomationPage.tsx` | `automation.py` | g1/017 + g1/039 | ✅ |
+| Relatórios | `ReportsPage.tsx` | `reports.py` | g1/018 | ✅ |
+| Alertmanager | `AlertmanagerPage.tsx` | `alertmanager_ingest.py` | g1/019 | ✅ |
+| Monitoramento | `MonitoringPage.tsx` | `monitoring.py` | monitoring/* | ✅ |
+| Inventário | `InventoryPage.tsx` | `monitoring.py` | monitoring/002 | ✅ |
+| Dispositivo (detalhe) | `DeviceDetail.tsx` | `monitoring.py` | monitoring/* | ✅ |
+| Infra | `InfraPage.tsx` | `infra.py` | g1/020 | ✅ |
+| AIOps (anomaly+pred+capacity) | `AIOpsPage.tsx` | `aiops.py` | aiops/001-002 | ✅ |
+| FinOps | `FinOpsPage.tsx` | `finops.py` | g1/036 (index) | ✅ |
+| Executive Dashboard | `ExecutiveDashboardPage.tsx` | `executive.py` | — | ✅ |
+| Manutenção | `MaintenancePage.tsx` | `maintenance.py` | monitoring/020 | ✅ |
+| Escalonamento | `EscalationPage.tsx` | `escalation.py` | alerting/004 | ✅ |
+| Synthetic Monitoring | `SyntheticPage.tsx` | `synthetic.py` | monitoring/024 | ✅ |
+| OnCall | `OncallPage.tsx` | `oncall.py` | g1/027 | ✅ |
+| Canais de Notificação | `NotificationChannelsPage.tsx` | `notifications.py` | z_integration/004 | ✅ |
+| Knowledge Base | `KnowledgeBasePage.tsx` | `kb.py` | g1/021 | ✅ |
+| Config Drift | `ConfigDriftPage.tsx` | `config_drift.py` | monitoring/025 | ✅ |
+| APM | `APMPage.tsx` | `apm.py` | g1/033 | ✅ |
+| Feature Flags | `FeatureFlagsPage.tsx` | `feature_flags.py` | g1/031 | ✅ |
+| Tenant Settings | `TenantSettingsPage.tsx` | `tenant_settings.py` | g1/032 | ✅ |
+| Account Security / MFA | `AccountSecurityPage.tsx` | `account_security.py` | g1/030 | ✅ TOTP + LGPD |
+| API Keys | `ApiKeysPage.tsx` | `api_keys.py` | g1/013 | ✅ |
+| Equipe / Usuários | `TeamPage.tsx` + `UsersAdminPage.tsx` | `tenant.py` | g1/004 | ✅ |
+| Auditoria | `AuditPage.tsx` | `observability.py` | g1/002 | ✅ |
+| Bug Reports | `BugReportsPage.tsx` | `bugreport.py` | g1/025 | ✅ |
+| Branding | parte de `TenantSettingsPage.tsx` | `branding.py` | g1/014 | ✅ |
+| Status Page (admin) | `StatusPageAdminPage.tsx` | `status_page.py` | g1/011 + g1/025 | ✅ |
+| Status Page (pública) | `StatusPublicPage.tsx` | `status_page.py` | g1/011 | ✅ sem auth |
+| MSP Overview | `MSPOverviewPage.tsx` | `msp.py` | z_integration/017 | ✅ self-onboarding |
+| Client Companies | `ClientCompaniesPage.tsx` | `client_companies.py` | g1/028 | ✅ |
+| Client Portal | `ClientPortalPage.tsx` | `client_portal.py` | — | ✅ |
+| Onboarding | `OnboardingPage.tsx` | `onboarding.py` | g1/012 | ✅ self-managed |
+| Platform (geral) | `PlatformPage.tsx` | `platform.py` | — | ✅ |
+| Platform Admin | `PlatformAdminPage.tsx` | `platform.py` | — | ✅ |
+| Permissões | `PermissionCatalogPage.tsx` | `tenant.py` | g1/004 + g1/007 | ✅ via API |
+| TV Mode | `TVModePage.tsx` | — | g1/025 | ✅ |
+| Custom Dashboard | `CustomDashboardPage.tsx` | `layout.py` | g1/026 | ✅ server-side |
+| Teia (visualização) | `TeiaPage.tsx` | `tenant.py` + `monitoring.py` | — | ⚠️ PARCIAL (1 tenant) |
+| **Billing** | ❌ sem página | `billing.py` | g1/038 | ⚠️ backend ✅, frontend ❌ |
+| **Helpdesk** | ❌ sem página | `helpdesk.py` | g1/037 | ⚠️ backend ✅, frontend ❌ |
+| Push Notifications | — (via AccountSecurity) | `push.py` | g1/034 | ✅ backend + SW |
+
+### Segurança e infraestrutura
+
+| Item | Estado | Detalhe |
+|---|---|---|
+| RLS monitoring | ✅ | 29 tabelas FORCE ROW LEVEL SECURITY |
+| RLS alerting | ✅ | 7 tabelas FORCE ROW LEVEL SECURITY |
+| RLS itsm | ⚠️ | Apenas filtros de código — sem RLS formal |
+| Rate limit BFF (sessão) | ✅ | 300/min normal; 20/min heavy (aiops, executive, synthetic, apm) |
+| SSRF guard automation | ✅ | `shared/ssrf.py` → `validate_outbound_url()` |
+| SSH paramiko | ✅ | Suporta RSA, Ed25519, ECDSA; known_hosts estrito |
+| Docker healthchecks | ✅ | db, keycloak, api, bff, worker |
+| DEV_AUTH_BYPASS | ✅ dev | `true` em dev (mantido até fim do desenvolvimento) |
+| TLS BFF | ❌ | Pendente — pré-produção |
+| Tokens Zabbix | 🔒 PERMANENTE | NÃO rotacionar — ver seção Constraints |
+
+### Cobertura de testes
+
+| Suite | O que cobre |
+|---|---|
+| `test_access.py` | Permissões, roles, delegações |
+| `test_alerting.py` | Alertas end-to-end |
+| `test_api.py` | Smoke da API |
+| `test_rls_isolation.py` | RLS tenant isolation |
+| `test_adversarial_isolation.py` | Ataques cross-tenant |
+| `test_platform_admin.py` | Platform admin endpoints |
+| `test_wave_routers.py` | Routers Wave 1-3 (account_security, executive, apm, etc.) |
+| `test_routers_bloco4a/4b` | Routers bloco 4 |
+| `test_routers_bloco5.py` | billing, automation, sla, kb, layout, infra, branding, bugs, api-keys, maintenance, status, changes, escalation |
+| `test_ssrf_ratelimit_unit.py` | SSRF + rate limit unit |
+| `test_credentials.py` | Credentials Zabbix |
+| `test_contract_conformance.py` | Conformidade de contratos |
+| `test_g1_integration.py` / `test_g1_unit.py` | Schema g1 |
+| `test_itsm.py` | ITSM flow |
+| `test_outbox*.py` / `test_scheduler.py` | Workers, outbox |
+| ❌ Sem cobertura | config_drift, feature_flags, tenant_settings, apm, push, account_security, executive, oncall |
+
+---
+
+## 9. O que Falta — Priorizado
+
+### ALTA PRIORIDADE (impacto direto no produto)
+
+| # | Item | Detalhe | Tipo |
+|---|---|---|---|
+| 1 | **HelpDeskPage.tsx** | `helpdesk.py` existe (tickets, SLA, categorias, comments). Sem página frontend | Frontend |
+| 2 | **Billing — página frontend** | `billing.py` existe (invoice CRUD: draft→open→paid/void, summary, line_items). Sem página | Frontend |
+| 3 | **Teia cross-tenant (Platform Admin)** | `TeiaPage.tsx` existe mas scoped a 1 tenant. Platform Admin precisa ver TODOS os tenants/users/adapters/dispositivos em árvore global interativa | Frontend + API |
+| 4 | **Device view — layout customizável** | Polir visualização de dispositivos: cards e gráficos reposicionáveis, persistência server-side da configuração por usuário/tenant | Frontend |
+| 5 | **Fluxo criação/restauração de contas** | Fluxo completo por tipo: Platform Admin, Admin MSP, Cliente Monitorado, TV Mode login — criação, convite, restauração de acesso | Frontend + API |
+
+### MÉDIA PRIORIDADE (qualidade e segurança)
+
+| # | Item | Detalhe |
+|---|---|---|
+| 6 | **Testes — routers sem cobertura** | config_drift, feature_flags, tenant_settings, apm, push, account_security, executive, oncall |
+| 7 | **RLS formal no ITSM** | Atualmente só filtros de código — risco de vazamento se houver bug no WHERE |
+
+### PRÉ-PRODUÇÃO (obrigatório antes do piloto)
+
+| # | Item |
+|---|---|
+| P1 | `DEV_AUTH_BYPASS=false` |
+| P2 | TLS no BFF |
+| P3 | Secrets em produção (não usar defaults de dev) |
+| P4 | Revisar EGRESS_ALLOW_HOSTS para allowlist restrita |
+
+### BACKLOG DE LONGO PRAZO (feature parity TS→Python)
+
+**15 features completamente ausentes:**
+
+| Feature | Complexidade |
+|---|---|
+| `backup` — jobs de backup agendados, snapshots, checksums | Alta |
+| `firewall` — regras com versionamento, execução SSH (iptables/nftables) | Alta |
+| `k8s` — clusters Kubernetes, sync de recursos via kubectl | Alta |
+| `correlation` — motor de correlação de alertas, grupos, SSE | Alta |
+| `discovery` — auto-discovery SNMP, sessões de scan, bulk INSERT | Alta |
+| `data-transfer` — export/import, templates, download CSV assíncrono | Alta |
+| `sql-console` — console SQL para admins, execução ad-hoc | Alta |
+| `chatops` — Slack/Teams: workspace, webhooks bidirecionais, comandos | Média |
+| `contracts` — contratos com clientes, banco de horas, fechamento | Média |
+| `capacity` — métricas de capacidade, thresholds, forecasts | Média |
+| `patches` — workflow de patches: aprovação, instalação, reboot | Média |
+| `webhooks` — webhooks de saída com HMAC SHA256, delivery history | Média |
+| `marketplace` — catálogo de integrações, instalação por tenant | Média |
+| `logs` — ingestão individual e batch, busca regex, stats | Baixa |
+| `assets` — inventário de ativos: hardware, software, licenças | Média |
+
+**12 features parcialmente implementadas (gaps):**
+- Anomaly: falta config por device/metric, análise on-demand, false-positive marking
+- Audit: falta stats de auditoria, filtros por user/action/date range
+- Devices: sem endpoint REST dedicado `GET /devices/{id}` completo
+- MFA: TOTP existe, falta recovery codes
+- Scripts/tasks: falta versionamento, approval flow, cancel de execução
+- Security-audit: falta CRUD de regras, scan ativo, findings com remediation
+- Traces: falta busca por traceId
+- Workflows: falta approval por step, clone entre tenants
+- Profile: falta avatar, sessões ativas com revogação
+- Predictions: falta lifecycle (mitigate/occurred/false-positive)
+- Settings: falta usage stats, modules on/off por tenant
+- Helpdesk: falta página frontend
+
+### BLOQUEADO — decisão explícita
+
+| Item | Razão |
+|---|---|
+| G12–G15 (spec repo — Phases 12-15) | Precisa unlock formal do PO |
+
+---
+
+## 10. Spec Repo — Estado das Fases Arquiteturais
+
+> Track **independente** da implementação. Governa decisões estruturais de longo prazo.
+> **Regra operacional**: nenhum merge sem autorização explícita do Mauricio.
+
+| Fase | Estado |
+|---|---|
+| Phase 09 — API & Contracts | ✅ ACEITA — squash `2473fed` |
+| Phase 10 — Events & Async | ✅ ACEITA — squash `897d388` |
+| Post-Phase-10 Roadmap | ✅ ACEITA — squash `6d8550b` |
+| PR #10 — corrective gate Phase 10 | 🟡 OPEN/MERGEABLE — panorâmica manual CLEAN — aguarda autorização |
+| PR #11 — corrective paralelo (overlaps #10) | 🟡 OPEN/MERGEABLE — precisa reconciliação com #10 antes |
+| Phase 11 — Reliability & Resilience (PR #9) | 🟡 DRAFT — 13 docs, 35 threads históricos, bloqueada pelo PR #10 |
+| Phase 12 — Observability & SRE | ⛔ Não desbloqueada |
+| Phase 13 — Platform & Runtime | ⛔ Não desbloqueada |
+| Phase 14 — Deploy & Supply Chain | ⛔ Não desbloqueada |
+| Phase 15 — Ops & Recovery | ⛔ Não desbloqueada |
+| Implementation Readiness Gate | ⛔ Não desbloqueado |
+
+**Próxima ação obrigatória:**
+1. Comparar PR #10 × PR #11 → determinar qual é canônico
+2. Autorizar merge do corrective gate
+3. Atualizar Phase 11 sobre o novo main → validação adversarial exact-HEAD → resolver 35 threads
+4. Autorizar merge Phase 11
+5. Só então: Phase 12
+
+---
+
+## 11. Constraints Permanentes — Nunca Violar
+
+| Constraint | Detalhe |
+|---|---|
+| 🔒 `cred-binding-1` (ee1c102a...) | Token Zabbix **PERMANENTE** — NUNCA rotacionar |
+| 🔒 `cred-zbx-prod-1` (098ce32c...) | Token Zabbix prod **PERMANENTE** — NUNCA rotacionar |
+| 🔒 `DEV_AUTH_BYPASS=true` em dev | Mantido até TODAS as features estarem implementadas |
+| 🔒 G12 AIOps invariant | Findings de AIOps **NUNCA** criam nem resolvem Alerts — são categorias distintas |
+| 🔒 `EGRESS_ALLOW_ALL_HOSTS=true` | **NUNCA** em produção |
+| 🔒 Merge sem autorização | **NUNCA** em nenhum dos dois repos sem autorização explícita do Mauricio |
+| 🔒 Resposta em português | Sempre responder ao Mauricio em português; documentação técnica em inglês |
+
+---
+
+## 12. Como Rodar
+
+```bash
+# Iniciar tudo
+cd C:\Projects\ReadyJLMirror
+docker compose up -d
+
+# Verificar saúde dos serviços
+docker compose ps
+
+# Logs em tempo real
+docker compose logs -f api
+docker compose logs -f bff
+docker compose logs -f worker
+```
+
+**URLs:**
+- Aplicação: http://localhost:8080
+- Dev login (qualquer usuário): http://localhost:8080/auth/dev-login?subject=dev-admin
+- Platform Admin: http://localhost:8080/auth/dev-login?subject=platform-admin
+- MSP Admin: http://localhost:8080/auth/dev-login?subject=msp-admin
+- Keycloak admin: http://localhost:8180 (admin/admin)
+
+```bash
+# Rodar testes de integração (requer DB rodando)
+cd C:\Projects\ReadyJLMirror
+python -m pytest tests/ -m integration -v
+
+# Apenas testes unitários (sem DB)
+python -m pytest tests/ -m "not integration" -v
+
+# Suite completa
+python -m pytest tests/ -v
+```
+
+```bash
+# Aplicar nova migration manualmente (já aplicadas pelo docker compose)
+docker compose run --rm migrate
+
+# Frontend dev (hot reload)
+cd C:\Projects\ReadyJLMirror\frontend
+npm run dev
+```
+
+---
+
+## 13. Worker — Jobs e Cadências
+
+O `workers/` é um processo separado (entrypoint `ready-jlmirror-worker`) que roda em loop contínuo. Usa `psycopg` síncrono (não async) e acessa o banco diretamente como role `jlmirror_worker`.
+
+### Scheduler (workers/scheduler.py)
+
+Enfileira ops de Zabbix por fonte de monitoramento nas cadências configuradas. Usa advisory locks para evitar enfileiramento duplo em cenários multi-réplica.
+
+| Job kind | Cadência padrão | Env var | Descrição |
+|---|---|---|---|
+| `problem_state_sync` | 60s | `SCHED_PROBLEM_SECONDS` | Sincroniza triggers/problemas ativos do Zabbix → alertas |
+| `current_state_poll` | 300s | `SCHED_CURRENT_SECONDS` | Poll de estado atual (hosts up/down, itens) |
+| `host_inventory_sync` | 1800s | `SCHED_INVENTORY_SECONDS` | Inventário completo de hosts |
+| `metric_definition_poll` | 3600s | `SCHED_METRICS_SECONDS` | Definições de métricas (itens Zabbix) |
+| `metric_history_sync` | 3600s | `SCHED_HISTORY_SECONDS` | Histórico de valores (janela: `SCHED_HISTORY_WINDOW_SECONDS`, default 3600s) |
+
+**Dedup:** ops pendentes com mais de 15 min não bloqueiam novo enfileiramento.  
+**Evidence states:** `problem_state_sync` só roda em fontes `current`; demais rodam em `current/stale/reconciliation_required`.
+
+### Outros workers
+
+| Arquivo | Responsabilidade |
+|---|---|
+| `workers/health.py` | Projeta saúde de recursos (derived, não polling) |
+| `workers/notification_dispatch.py` | Dequeue de notificações: email, Slack, WhatsApp — at-least-once com dedup por `dispatch_identity`. Respeita G20 (manutenção) e G21 (snooze) |
+| `workers/sla_checker.py` | Verifica breaches de SLA |
+| `workers/finops.py` | Agrega métricas de uso para cobrança |
+| `workers/cert_checker.py` | Verifica certificados TLS de endpoints sintéticos |
+| `workers/reconciliation.py` | Reconcilia estado divergente de fontes |
+| `workers/validation.py` | Valida credenciais de fontes |
+| `workers/itsm_sync.py` | Sincroniza ITSM |
+| `workers/metrics.py` | Coleta métricas de itens Zabbix |
+| `workers/history.py` | Coleta histórico de métricas Zabbix |
+| `workers/inventory.py` | Inventário de recursos Zabbix |
+| `workers/problem_state.py` | Problemas/triggers Zabbix |
+
+### Tabela de outbox e ops
+
+Ops de monitoramento ficam em `monitoring.monitoring_sync_operation` com state `pending → running → succeeded/failed_terminal/reconciliation_required`. O worker usa `SELECT ... FOR UPDATE SKIP LOCKED` para distribuir trabalho.
+
+---
+
+## 14. Frontend — Arquitetura Interna
+
+### Cookies de sessão (BFF)
+
+| Cookie | Tipo | Descrição |
+|---|---|---|
+| `jl_session` | HttpOnly, Secure | Handle opaco da sessão server-side — nunca lido por JS |
+| `jl_csrf` | Readable por JS | Token de double-submit CSRF |
+| `jl_id_hint` | HttpOnly | Hint do ID token Keycloak (para logout com hint) |
+
+### API client (frontend/src/api/client.ts)
+
+Todo request inclui:
+- `credentials: "same-origin"` — envia `jl_session` automaticamente
+- `X-CSRF-Token: <valor de jl_csrf>` — protege mutações
+- `Content-Type: application/json`
+
+Respostas `401` disparam evento `jlm:session-expired` → Shell detecta e redireciona para login.
+
+### Padrão TanStack Query
+
+```typescript
+// Hook de sessão — base de tudo (useSession.ts)
+export function useSession() {
+  return useQuery<Session>({
+    queryKey: ["session"],
+    queryFn: () => api.get<Session>("/api/session"),
+    staleTime: 30_000,  // 30s — não refetch em toda navegação
+    retry: false,       // 401 não retenta; dispara jlm:session-expired
+  });
+}
+
+// Hook de permissão — derivado de useSession
+export function usePermission(permission: string): boolean {
+  const { data: session } = useSession();
+  return session?.permissions?.includes(permission) ?? false;
+}
+
+// Helpers prontos
+useCanOperate()  // "monitoring:operate"
+useCanAdmin()    // "tenant:admin"
+```
+
+**Convenção de query key**: `["entidade"]` para listagens, `["entidade", id]` para itens. Invalidação após mutação via `queryClient.invalidateQueries({ queryKey: ["entidade"] })`.
+
+### Feature flags no frontend (frontend/src/components/Shell.tsx)
+
+```typescript
+flagEnabled("feature_name")  // lê de session.feature_flags (mapa carregado no login)
+```
+
+14 flags definidas na tabela `g1.feature_flag` por tenant.
+
+---
+
+## 15. Keycloak — Configuração do Realm
+
+Realm exportado em `docker/keycloak/realm-jlmirror.json`. Importado automaticamente no `docker compose up`.
+
+| Campo | Valor |
+|---|---|
+| **Realm** | `jlmirror` |
+| **Display name** | `Argos` |
+| **Client ID** | `jlmirror-bff` |
+| **Tipo** | Confidential (não público) |
+| **Flow** | Authorization Code + PKCE S256 |
+| **Direct Access Grants** | Desabilitado (sem password grants) |
+| **Implicit Flow** | Desabilitado |
+| **Self-registration** | Desabilitado |
+| **SSL** | Requerido apenas para conexões externas |
+| **Redirect URIs** | `localhost:8080/*`, `127.0.0.1:8080/*`, `argos.jlinformatica.com.br/*` |
+| **Backchannel logout** | Habilitado (session required) |
+
+**Usuários de seed para dev** (`realm-jlmirror.json`): `alice/alice`, `bob/bob` (e outros). São usuários Keycloak genéricos — o mapeamento para principal/tenant é feito pelo BFF no primeiro login via `resolve_or_provision_principal()`.
+
+**Secret do client** (dev): `hZ1Q_s6M3_DOH24KMvni6tbkhE034yuVCTMtaSdBgV4` — só válido em dev. Em produção: `KEYCLOAK_CLIENT_SECRET` de secret montado.
+
+---
+
+## 16. Credenciais Zabbix — Como Funcionam
+
+O token de API do Zabbix **nunca entra no banco de dados**. Apenas o `credential_binding_ref` (ex: `cred-binding-1`) fica em `g1.credential_binding`.
+
+### Cadeia de resolução (providers/credentials.py)
+
+```
+1. OpenBao KV v2  (se BAO_ADDR + BAO_TOKEN configurados)
+   secret/data/jlmirror/credentials → {binding_ref: token}
+   Cache local: 30s TTL — rotação propaga sem reinício
+   
+2. Arquivo montado  (CREDENTIALS_DIR, default /run/secrets)
+   /run/secrets/<binding_ref>.token
+   Escrita: atômica (tempfile + rename + chmod 0600)
+   
+3. Variável de ambiente  (dev fallback)
+   ZABBIX_CRED_<REF_MAIUSC_SEM_ESPECIAIS>
+```
+
+Primeira que resolver ganha. Se todas falharem: `CredentialResolutionError` → worker emite evidência `credential.unavailable`.
+
+**Escrita de token** (onboarding): dual-write para OpenBao (se configurado) + arquivo montado. Worker tem apenas permissão de leitura.
+
+**CAS (compare-and-swap)** no OpenBao: previne clobber em escritas concorrentes — 3 tentativas com retry em conflito.
+
+---
+
+## 17. Formato de Erros da API
+
+FastAPI retorna `{"detail": "..."}` por padrão nas HTTPExceptions:
+
+```json
+// 403 sem permissão
+{"detail": "monitoring:operate required"}
+
+// 403 sem tenant context
+{"detail": "tenant context required"}
+
+// 404 não encontrado
+{"detail": "not found"}
+
+// 422 validação Pydantic (formato automático FastAPI)
+{"detail": [{"loc": ["body", "campo"], "msg": "...", "type": "..."}]}
+```
+
+**Rate limits:**
+- Sessão (BFF): 429 implícito → response `{"detail": "rate limit exceeded"}`
+- API keys (API): 60 req/min, PostgreSQL-backed cross-replica, fail-open se DB indisponível
+
+---
+
+## 18. Git Workflow
+
+### ReadyJLMirror (implementação)
+
+- Branch única: `main`
+- Trabalho diário vai direto para `main` (produto em pilot ainda)
+- Sem staging branch separado — docker compose + DEV_AUTH_BYPASS para desenvolvimento local
+
+### JLMIRROR-PROD (spec)
+
+- `main` = estado aceito e validado
+- `staging` = trabalho em andamento (branch atual da sessão)
+- Fase ou PR são mergeados em `main` somente após autorização explícita do Mauricio
+- Nunca criar commit de merge no JLMIRROR-PROD sem autorização
+
+---
+
+## 20. Routers Não Mapeados na Tabela de Módulos
+
+Estes routers existem no `api/main.py` mas não aparecem na tabela de implementação da seção 8:
+
+### `noc_stream` — SSE em tempo real (GET `/api/v1/noc/stream`)
+
+Server-Sent Events para o NOC Dashboard. Mantém conexão aberta e envia snapshot a cada 5 segundos.
+
+```
+Payload: { "alerts": [alertas ativos, limit 50, ordered desc], "sources": [todas as fontes] }
+Erro de DB: envia heartbeat ": ping\n\n" e retenta no próximo ciclo
+Headers: Cache-Control: no-cache, X-Accel-Buffering: no (desabilita buffer nginx)
+Autenticação: herdada do middleware de sessão — sem gate adicional
+```
+
+### `human_ops` — G8 Operações Humanas (prefixo `/api/v1/alerting`)
+
+Responsabilidade, atribuição de ação, ACK e visibilidade de alertas. Toda escrita é **idempotente** por `logical_action_id` — repetir a mesma operação retorna o registro existente com `"replayed": true`.
+
+| Endpoint | Descrição |
+|---|---|
+| `POST /alerts/{id}/assign` | Atribui ação a um alert (reassignment atômico: fecha anterior, abre novo) |
+| `POST /alerts/{id}/ack` | Registra ACK (append-only, não muda lifecycle) |
+| `POST /resources/responsibilities` | Atribui responsável a recurso de monitoramento |
+| `POST /resources/responsibilities/{id}/end` | Encerra responsabilidade |
+| `POST /alerts/{id}/visibility-requirements` | Requer que principal específico visualize alert |
+| `POST /visibility-requirements/{id}/receipts` | Principal registra que visualizou (pode ser late) |
+| `GET /alerts/{id}/timeline` | Timeline de todas as operações do alert |
+
+Schema: `human_operations.*` — tabelas: `alert_action_assignment`, `current_action_projection`, `alert_acknowledgement`, `resource_responsibility_assignment`, `visibility_requirement`, `visibility_receipt`.
+
+### `release` — Classificação de Mudanças (POST `/api/v1/release/outcome/classify`)
+
+Classifica o resultado de uma mudança baseado em evidências de rollback e compatibilidade. Usa lib `jlmirror_release` — sem DB, sem auth gate adicional, modelo puro. Usado pelo fluxo de RFC/change management.
+
+### `async_ops` — Outbox DEV ONLY (`/api/v1/async/outbox/*`)
+
+Endpoints de manipulação do outbox em memória (`InMemoryOutboxLedger`). Retornam 403 fora de `development`. Usados em testes e debugging do pipeline de mensagens.
+
+### `authority` — Sessão/Fence DEV ONLY (`/api/v1/auth/session/*`, `/api/v1/fence/*`)
+
+Emitir/retirar sessões e bootstrapar/adquirir fences de forma programática. Retornam 403 fora de `development`. Usados em testes de contrato do modelo de autoridade.
+
+---
+
+## 21. Schemas de Banco Completos
+
+A seção 4 listava 5 schemas. O schema correto completo:
+
+| Schema | Papel |
+|---|---|
+| `g1` | Identidade, tenants, memberships, billing, automation, ITSM, feature flags, etc. |
+| `monitoring` | Fontes, hosts, métricas, estados de saúde, histórico, operações de sync |
+| `alerting` | Alertas, políticas, transições, escalonamento, snooze |
+| `itsm` | ITSM/CMDB |
+| `aiops` | Findings de AIOps |
+| `human_operations` | Operações humanas: ACK, assignment, responsibility, visibility |
+| `notification` | Intents e dispatches de notificação (email, Slack, WhatsApp) |
+| `z_integration` | Tabelas de integração Zabbix (fontes de migração) |
+
+---
+
+## 22. Tipos Principais do Frontend (frontend/src/api/types.ts)
+
+### `Session` — objeto central carregado no login
+
+```typescript
+interface Session {
+  state: "unauthenticated" | "forbidden" | "needs_tenant" | "ready" | "unavailable";
+  principal_id?: string;
+  tenant_id?: string;
+  tenant?: Tenant;             // tenant ativo
+  display_name?: string;
+  email?: string;
+  permissions?: string[];      // frozenset do backend → array aqui
+  memberships?: Tenant[];      // todos os tenants que o usuário pode acessar
+  environment?: string;        // "development" ou "production"
+  is_platform_admin?: boolean;
+  principal_kind?: "human_browser_session" | "platform_admin_principal" | "display_principal";
+}
+
+interface Tenant {
+  tenant_id: string;
+  display_name?: string;
+  role?: string;
+}
+```
+
+**Estados de session:**
+- `unauthenticated` — sem sessão → redireciona para `/auth/login`
+- `forbidden` — autenticado mas sem acesso → tela de erro
+- `needs_tenant` — autenticado, mas sem tenant selecionado (MSP com múltiplos clientes)
+- `ready` — tudo pronto, Shell renderiza
+- `unavailable` — erro de serviço
+
+**Outros tipos definidos:** `MonitoringSource`, `Resource`, `Alert`, `AlertDetail`, `AckEntry`, `HealthStat` — usados nas páginas correspondentes.
+
+---
+
+## 23. Shared Modules — Papéis
+
+| Módulo | Papel |
+|---|---|
+| `shared/access.py` | Permissões, roles, delegated grants, platform admin — ver seção 3 |
+| `shared/db.py` | Pool de conexões, `db_tenant_connection`, `db_connection` — ver seção 4 |
+| `shared/config.py` | Settings singleton, resolução de secrets — ver seção 5 |
+| `shared/audit.py` | `record_audit_event()` — escreve audit trail na mesma transação da mutação. Nunca logar secrets ou tokens no `detail`. |
+| `shared/telemetry.py` | ContextVars: `correlation_id_var`, `tenant_id_var`, `principal_id_var`. W3C `traceparent` honored para OTel. JSON lines estruturados. Correlation ID flui BFF→API→worker→outbox. |
+| `shared/slo.py` | Ring buffer in-process (512 amostras) de latências por endpoint. Calcula p50/p95/p99. Substituído por stack de métricas governada em produção. Exposto em `/api/v1/observability/slo`. |
+| `shared/alerting_eval.py` | G7: avaliação de policy de alertas após problem_state/health projection. Cria ou resolve Alert occurrence. Idempotente por `(subject, source_revision, effect, policy)`. |
+| `shared/alerting_repo.py` | Repositório de leitura/escrita para alertas — usado pela avaliação e pelos workers. |
+| `shared/ssrf.py` | `validate_outbound_url()` — guard de SSRF para automation. |
+| `shared/auth.py` | Utilitários de auth: `utcnow()`, `fence_store`, `session_store`, `make_dev_principal()`, `default_session_lifetime()`. |
+| `shared/context.py` | Extração e validação do contexto HMAC do BFF. |
+| `shared/itsm_adapter.py` | Adapter para operações ITSM (abstração do provider). |
+| `shared/metrics.py` | Coleta de métricas internas. |
+| `shared/notification.py` | `claim_dispatch()` — claim de dispatch de notificação com SKIP LOCKED. |
+| `shared/slo.py` | Ver acima. |
+| `shared/tenant.py` | `make_dev_tenant_context()` — context de tenant para dev. |
+| `shared/usage.py` | Métricas de uso por tenant para FinOps/billing. |
+
+---
+
+## 24. Scripts Operacionais (scripts/)
+
+| Script | Quando usar | Como rodar |
+|---|---|---|
+| `bao_sync.py` | Sincronizar secrets do OpenBao → arquivos locais `secrets/`. Mesmo que o Vault Agent faz em produção. | `python -m scripts.bao_sync --seed` (seed+sync) ou `python -m scripts.bao_sync` (só sync) |
+| `redrive_quarantined.py` | Após incidente onde `ALERTING_WEBHOOK_URL` estava errado e mensagens foram quarentenadas (5 tentativas falhas). Idempotente. | `python -m scripts.redrive_quarantined` ou `--dry-run` |
+| `restore_verify.py` | Validar backup ANTES de restaurar em produção. Restaura em banco isolado `jlmirror_restore_rehearsal`, valida schema+RLS+row counts, depois dropa. NUNCA sobrescreve banco live. | `python -m scripts.restore_verify [backups/<timestamp>]` |
+| `dev_e2e_fake_zabbix.py` | Exercitar o pipeline completo (source create → validation → inventory → metrics → problem_state → health → outbox) sem Zabbix real. Requer DB com migrations. | `python -m scripts.dev_e2e_fake_zabbix` |
+| `zabbix_seed.py` | Semear dados Zabbix em dev. | `python -m scripts.zabbix_seed` |
+| `chaos_matrix.py` | Testar cenários de falha (simulação de chaos). | Usar com cautela — só em dev |
+| `migrate.py` | Aplicar migrations SQL. Já rodado automaticamente no docker compose. | `python -m scripts.migrate` |
+| `purge_test_tenant.py` | Remover tenant de teste criado em E2E. | `python -m scripts.purge_test_tenant <tenant_id>` |
+| `backup.py` | Criar backup do DB. | `python -m scripts.backup` |
+| `mtls_probe.py` / `mtls_probe2.py` | Verificar mTLS (pre-produção). | Exploratório |
+| `dev_tls.py` | Gerar certificados TLS auto-assinados para dev. | `python -m scripts.dev_tls` |
+
+---
+
+## 25. Vendor Folder — O que é
+
+`vendor/ProjectJLMirror/` contém o **código histórico TypeScript** do projeto original (versões G1–G11 em TypeScript). Serve como **referência de comportamento esperado**, não como código ativo.
+
+- Não é rodado em produção
+- Não é deployado
+- Usado para: entender contratos de comportamento de features que ainda não foram portadas; fonte de verdade para features do backlog TS→Python
+- Quando portar uma feature: ler a implementação TypeScript correspondente em `vendor/ProjectJLMirror/apps/g<N>-*/` como spec de comportamento
+
+---
+
+## 26. Dois Modos de Autenticação na API
+
+A API aceita dois modos em paralelo — o middleware verifica na ordem abaixo:
+
+### 1. Sessão via BFF (padrão — browser)
+- BFF assina contexto HMAC com `BFF_INTERNAL_SECRET`
+- Header `X-JLMirror-Context: <json_base64>.<hmac>` + `X-JLMirror-Timestamp: <unix>`
+- API verifica HMAC e freshness (skew máximo: 60s)
+- Principal e tenant vêm do contexto assinado
+
+### 2. API Key (automação, integrações)
+- Header: `Authorization: Bearer <api_key>`
+- API key hashed (SHA-256) em `g1.api_keys`
+- Rate limit: 60 req/min, PostgreSQL-backed cross-replica
+- Fail-open se DB indisponível (não bloqueia tráfego legítimo em blip de DB)
+- Escopo de tenant: derivado da API key criada em contexto de tenant específico
+
+**Prioridade:** contexto HMAC do BFF tem precedência sobre API key quando ambos presentes.
+
+---
+
+## 28. BFF — Session Storage e JIT Provisioning
+
+### Session storage (`bff/sessions.py`)
+
+Sessões são **duráveis no PostgreSQL** (`g1.browser_sessions`) — não in-memory. Apenas o digest SHA-256 do handle é persistido. O handle opaco bruto existe SOMENTE no cookie `jl_session` do browser.
+
+```
+Raw handle (cookie) → SHA-256 → handle_digest (banco)
+```
+
+Fail-closed: qualquer erro de DB durante resolve/rotate/retire nega a sessão.
+
+A tabela armazena: `handle_digest`, `principal_id`, `kind`, `credential_generation`, `session_generation`, `authenticated_at`, `created_at`, `expires_at`, `retired`.
+
+### JIT Provisioning (`bff/identity.py`)
+
+**Primeiro login** de um usuário Keycloak:
+
+```
+Keycloak callback → BFF extrai idp_subject_ref + idp_issuer + display_name + email
+                  → resolve_or_provision_principal()
+```
+
+| Ambiente | Comportamento se principal não existe |
+|---|---|
+| **production** | Retorna `None` → fail closed, sem leakage de existência |
+| **development** | Cria principal em `g1.principals` + membership em `DEV_TENANT_ID` com role `DEV_JIT_ROLE` |
+
+**A cada login** (mesmo principal conhecido): `display_name` e `email` são atualizados via UPSERT de `g1.principals` — sem job de sync separado.
+
+**Variables de dev relevantes:**
+- `DEV_TENANT_ID` (default `tenant:dev`) — tenant onde novo usuário recebe membership
+- `DEV_JIT_ROLE` (default `operator`) — role do membership criado por JIT
+
+---
+
+## 29. Worker — Entrypoint Completo
+
+**Entrypoint:** `workers/run_all.py:main` (script: `ready-jlmirror-worker`)
+
+24 processors em sequência por tick, cada um com **conexão psycopg própria e persistente** (reconecta lazy em falha de DB):
+
+| Ordem | Processor | Responsabilidade |
+|---|---|---|
+| 1 | `reaper` | Reap orphans/zombies antes de agendar |
+| 2 | `scheduler` | Enfileira ops de sync devidas |
+| 3 | `validation` | Valida credenciais de fontes |
+| 4 | `inventory` | Inventário de hosts Zabbix |
+| 5 | `metrics` | Coleta definições de métricas |
+| 6 | `current_state` | Poll de estado atual |
+| 7 | `history` | Histórico de métricas |
+| 8 | `problem_state` | Problemas/triggers Zabbix |
+| 9 | `health` | Projeta saúde de recursos |
+| 10 | `outbox` | Dispatch durable do outbox |
+| 11 | `alerting_inbox` | Inbox de alertas do Zabbix |
+| 12 | `notification_dispatch` | Envia notificações (email/Slack/WhatsApp) |
+| 13 | `itsm_sync` | Sincroniza ITSM |
+| 14 | `incident_response` | Incident response |
+| 15 | `aiops` | Jobs de AIOps (anomaly/prediction) |
+| 16 | `finops` | Agrega uso para billing |
+| 17 | `escalation` | Verifica escalação de alertas |
+| 18 | `sla_checker` | Verifica SLA breaches |
+| 19 | `automation_runner` | Executa automações agendadas |
+| 20 | `report_sender` | Envia relatórios agendados |
+| 21 | `cert_checker` | Verifica certificados TLS |
+| 22 | `synthetic_checker` | Executa checks sintéticos |
+| 23 | `config_drift` | Detecta drift de configuração |
+| 24 | `lgpd_processor` | Processa pedidos LGPD |
+
+**Heartbeat:** a cada tick, upsert em `monitoring.worker_heartbeat` com `last_seen_at` + `tick_count`. Alertas Prometheus disparam se heartbeat parar por > 2 min.
+
+**Backoff:** em erro de tick loop, dobra o intervalo de sleep até máximo de 30s.
+
+**Em produção:** cada processor rodaria como serviço próprio — o `run_all.py` é o consolidado de desenvolvimento.
+
+---
+
+## 30. Pacotes de Domínio `jlmirror_*`
+
+São bibliotecas Python de domínio geradas a partir da spec repo (JLMIRROR-PROD). Ficam em:
+
+```
+vendor/ProjectJLMirror/src/
+  jlmirror_authority/   — modelo de sessão, fencing, admissão
+  jlmirror_async/       — modelo de outbox, mensagens, MessageClass/Scope
+  jlmirror_monitoring/  — sync operations, claim/fencing, credenciais, validação
+  jlmirror_release/     — classificação de outcomes de mudança
+  jlmirror_g1/          — domínio de identidade/tenant G1
+  jlmirror_observability/ — telemetria/observabilidade
+```
+
+**Como ficam disponíveis:** `PYTHONPATH=/srv/vendor/ProjectJLMirror/src` (Dockerfile, linha 33). Localmente: adicionar o mesmo path ao PYTHONPATH do ambiente Python.
+
+**Não são dependências pip** — não estão em `pyproject.toml`. O `ruff` os exclui via `extend-exclude = ["vendor"]`.
+
+**Papel:** implementam os contratos de domínio formais (types, invariants, protocol classes) que o código de aplicação implementa. São a fronteira entre spec e implementação — os tipos Python que provam que o comportamento está conforme o design arquitetural.
+
+---
+
+## 31. Providers (`providers/`)
+
+Adapters para serviços externos. Todos seguem o padrão: **dev mode** via env var ou URL ausente; **produção** via URL + credencial.
+
+| Provider | Env var | Dev behavior | Uso |
+|---|---|---|---|
+| `zabbix.py` | `EGRESS_ALLOW_HOSTS` | Fake Zabbix (`dev_e2e_fake_zabbix.py`) | Fonte de monitoramento |
+| `credentials.py` | `CREDENTIALS_DIR`, `BAO_ADDR`, `BAO_TOKEN` | Env var fallback `ZABBIX_CRED_*` | Resolução de tokens Zabbix |
+| `billing.py` | `BILLING_ADAPTER` (default `stub`) | Log-only stub — sem chamada externa | Submissão de uso para billing |
+| `itsm.py` | `ITSM_PROVIDER_URL` (ausente = dev) | Ticket ref determinístico simulado | Linkage de tickets ITSM |
+| `slack.py` | `SLACK_DEV_MODE=1` | Log para stderr — sem HTTP | Notificação via incoming webhook |
+| `email.py` | `SMTP_*` vars | Configurado pelo SMTP configurado | Notificação por email |
+| `whatsapp.py` | `WHATSAPP_API_URL` | Log dev | Notificação WhatsApp |
+| `egress.py` | `EGRESS_ALLOW_HOSTS`, `EGRESS_ALLOW_PRIVATE_IPS` | `EGRESS_ALLOW_ALL_HOSTS=true` permite tudo (dev only) | Admission de saída — 4 camadas: scheme, allowlist, DNS screen, sem redirect |
+| `pins.py` | — | — | Pins/bookmarks de itens |
+
+**`egress.py`** — 4 camadas de segurança:
+1. Scheme: só `https`
+2. Allowlist: `EGRESS_ALLOW_HOSTS` obrigatório em produção
+3. DNS screen: resolve UMA vez, pin do IP, bloqueia privado/loopback/link-local (exceto `EGRESS_ALLOW_PRIVATE_IPS=true` para Zabbix intranet)
+4. Sem redirect following
+
+---
+
+## 32. Feature Flags — Lista Completa
+
+14 flags por tenant, seeded pela migration `031_feature_flags.sql`:
+
+| Flag key | Default | Descrição |
+|---|---|---|
+| `module_aiops` | ✅ ON | AIOps e análise inteligente |
+| `module_finops` | ✅ ON | FinOps e gestão de custos |
+| `module_synthetic` | ✅ ON | Monitoramento sintético |
+| `module_oncall` | ✅ ON | Gestão de plantão |
+| `module_kb` | ✅ ON | Base de conhecimento |
+| `module_drift` | ✅ ON | Config drift detection |
+| `module_executive` | ✅ ON | Executive dashboard |
+| `module_reports` | ✅ ON | Relatórios agendados |
+| `module_automation` | ✅ ON | Automação e scripts |
+| `module_sla` | ✅ ON | SLA e serviços |
+| `module_maintenance` | ✅ ON | Janelas de manutenção |
+| `module_chatops` | ❌ OFF | Integração Slack/Teams (beta) |
+| `module_push` | ❌ OFF | Notificações push (beta) |
+| `module_client_portal` | ❌ OFF | Portal do cliente (beta) |
+
+---
+
+## 33. Infraestrutura de Testes (`tests/conftest.py`)
+
+```python
+# Tenant isolado para testes — nunca contamina tenant:dev
+os.environ["DEV_TENANT_ID"] = "tenant:test"
+
+# DB padrão (sobrescrito por env var do CI)
+os.environ.setdefault("DB_HOST", "localhost")
+os.environ.setdefault("DB_PORT", "5434")
+os.environ.setdefault("DB_NAME", "jlmirror")
+```
+
+**Marks:**
+- `@pytest.mark.integration` — requer PostgreSQL acessível; skip automático quando DB inacessível
+- `asyncio_mode = "auto"` — todos os testes async rodam sem `@pytest.mark.asyncio`
+
+**Cleanup automático:** após a suite, `scripts.purge_test_tenant.purge()` remove todas as linhas do `tenant:test` do banco de desenvolvimento. Falha silenciosa — sem quebrar a suite.
+
+**Padrão de test:** cada arquivo de teste faz `patch("api.main._verify_bff_context")` para simular o contexto do BFF sem um BFF real.
+
+---
+
+## 34. Variáveis de Ambiente — Tabela Completa
+
+Complemento da seção 5 com as vars não listadas anteriormente:
+
+| Variável | Padrão | Descrição |
+|---|---|---|
+| `DEV_TENANT_ID` | `tenant:dev` | Tenant de dev para JIT provisioning |
+| `DEV_JIT_ROLE` | `operator` | Role atribuído no JIT provisioning |
+| `CREDENTIALS_DIR` | `/run/secrets` | Diretório de tokens Zabbix montados |
+| `BAO_ADDR` | — | URL do OpenBao (ex: `http://localhost:8200`) |
+| `BAO_TOKEN` | — | Token de acesso ao OpenBao |
+| `BAO_CACHE_SECONDS` | `30` | TTL de cache do resolver OpenBao |
+| `BILLING_ADAPTER` | `stub` | Adapter de billing: `stub` (dev) ou futuro `stripe`/`chargebee` |
+| `ITSM_PROVIDER_URL` | — | URL do bridge ITSM (ausente = modo dev simulado) |
+| `SLACK_DEV_MODE` | — | `1` = log stderr sem HTTP para Slack |
+| `EGRESS_ALLOW_HOSTS` | — | Comma-separated allowlist de hosts para egress |
+| `EGRESS_ALLOW_PRIVATE_IPS` | `false` | Permite IPs privados (Zabbix intranet) |
+| `EGRESS_ALLOW_ALL_HOSTS` | `false` | **NUNCA em produção** — permite qualquer host |
+| `ALERTING_WEBHOOK_URL` | `http://api:8000/dev/outbox-sink` | URL do sink do worker de alertas |
+| `SCHED_PROBLEM_SECONDS` | `60` | Cadência `problem_state_sync` |
+| `SCHED_CURRENT_SECONDS` | `300` | Cadência `current_state_poll` |
+| `SCHED_INVENTORY_SECONDS` | `1800` | Cadência `host_inventory_sync` |
+| `SCHED_METRICS_SECONDS` | `3600` | Cadência `metric_definition_poll` |
+| `SCHED_HISTORY_SECONDS` | `3600` | Cadência `metric_history_sync` |
+| `SCHED_HISTORY_WINDOW_SECONDS` | `3600` | Janela de histórico para `metric_history_sync` |
+| `WORKER_POLL_INTERVAL_SECONDS` | `5` | Intervalo entre ticks do worker |
+
+---
+
+## 35. Build e Deploy
+
+### Dockerfile (multi-stage)
+
+```
+Stage 1: node:20-slim
+  npm ci + npm run build
+  Vite compila frontend → output em bff/shell/
+
+Stage 2: python:3.11-slim
+  pip install -e . (instala pacotes de shared/, api/, bff/, workers/, providers/, scripts/)
+  COPY vendor/ProjectJLMirror/src/
+  ENV PYTHONPATH=/srv/vendor/ProjectJLMirror/src
+  EXPOSE 8000 8080
+```
+
+O frontend compilado (SPA estático) é servido pelo BFF em `/` via `StaticFiles`. Não há servidor de frontend separado em produção.
+
+### Alertas Prometheus (`docker/prometheus-rules.yml`)
+
+| Alerta | Condição | Severidade |
+|---|---|---|
+| `JLMirrorWorkerDead` | Heartbeat parado > 2 min | critical |
+| `JLMirrorOutboxBacklog` | Outbox pendente > 5 min | warning |
+| `JLMirrorOutboxQuarantine` | Mensagens quarentenadas > 0 por 5 min | warning |
+| `JLMirrorInboxQuarantine` | Receipts quarentenados > 0 por 5 min | info |
+| `JLMirrorSyncBacklog` | Sync op pendente > 15 min | warning |
+| `JLMirrorSyncTerminalFailures` | Falhas terminais em 10 min > 0 | warning |
+| `JLMirrorHttpErrorRate` | 5xx share > 5% por 5 min | warning |
+
+**Redrive:** quando `JLMirrorOutboxQuarantine` dispara → `python -m scripts.redrive_quarantined`.
+
+---
+
+## 37. Manutenção deste Documento
+
+**Atualizar sempre que:**
+- Uma feature for concluída → marcar ✅ na tabela do item 8
+- Um novo item for descoberto → adicionar na seção 9
+- Uma constraint mudar → atualizar seção 11
+- Uma migration nova for aplicada → atualizar contagem na seção 4
+
+**Fonte de verdade do código:** sempre verificar no código antes de assumir que uma memória está correta — arquivos podem ter mudado desde a última atualização deste documento.

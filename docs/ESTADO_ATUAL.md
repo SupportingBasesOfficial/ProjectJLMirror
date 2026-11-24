@@ -435,7 +435,8 @@ async def criar(request: Request, body: MeuItem) -> dict:
 | Permissões | `PermissionCatalogPage.tsx` | `tenant.py` | g1/004 + g1/007 | ✅ via API |
 | TV Mode | `TVModePage.tsx` | — | g1/025 | ✅ |
 | Custom Dashboard | `CustomDashboardPage.tsx` | `layout.py` | g1/026 | ✅ server-side |
-| Teia (visualização) | `TeiaPage.tsx` | `tenant.py` + `monitoring.py` | — | ⚠️ PARCIAL (1 tenant) |
+| Teia (tenant) | `TeiaPage.tsx` | `tenant.py` + `monitoring.py` | — | ✅ visão single-tenant |
+| Teia (platform) | `PlatformTeiaPage.tsx` | `platform.py` → `/teia` | — | ✅ visão cross-tenant (Platform Admin) |
 | **Billing** | `BillingPage.tsx` | `billing.py` | g1/038 | ✅ summary tiles, usage meters, invoice CRUD, fmtCents BRL/USD |
 | **Helpdesk** | `HelpDeskPage.tsx` | `helpdesk.py` | g1/037 | ✅ tickets, SLA, status tabs, comments, internal notes |
 | Push Notifications | — (via AccountSecurity) | `push.py` | g1/034 | ✅ backend + SW |
@@ -486,7 +487,7 @@ async def criar(request: Request, body: MeuItem) -> dict:
 
 | # | Item | Detalhe | Tipo |
 |---|---|---|---|
-| 1 | **Teia cross-tenant (Platform Admin)** | `TeiaPage.tsx` existe mas scoped a 1 tenant. Platform Admin precisa ver TODOS os tenants/users/adapters/dispositivos em árvore global interativa | Frontend + API |
+| 1 | ~~**Teia cross-tenant (Platform Admin)**~~ | ✅ **Implementado 2026-11-24** — `GET /api/v1/platform/teia` + `PlatformTeiaPage.tsx`; Shell.tsx branch em `is_platform_admin`; source_count via `asyncio.gather` com `db_tenant_connection` por tenant | Frontend + API |
 | 2 | **Device view — layout customizável** | Polir visualização de dispositivos: cards e gráficos reposicionáveis, persistência server-side da configuração por usuário/tenant | Frontend |
 | 3 | **Fluxo criação/restauração de contas** | Fluxo completo por tipo: Platform Admin, Admin MSP, Cliente Monitorado, TV Mode login — criação, convite, restauração de acesso | Frontend + API |
 

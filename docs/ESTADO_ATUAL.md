@@ -495,7 +495,7 @@ async def criar(request: Request, body: MeuItem) -> dict:
 
 | # | Item | Detalhe |
 |---|---|---|
-| 6 | **RLS formal no ITSM** | Atualmente só filtros de código — risco de vazamento se houver bug no WHERE |
+| 6 | ~~**RLS formal no ITSM**~~ | ✅ **Implementado 2026-11-24** — Auditoria completa: 6 tabelas `itsm.*` já tinham `FORCE RLS` + policy `NULLIF`. Gap encontrado: `itsm.incident_time_entry` tinha `ENABLE` sem `FORCE`. Migration `017_g10_time_entry_force_rls.sql` aplica `FORCE ROW LEVEL SECURITY` + recria policy com padrão `NULLIF`. Tabelas `g1.change_*` usam isolamento via tenant-scoped connection (by design, sem RLS). |
 
 ### PRÉ-PRODUÇÃO (obrigatório antes do piloto)
 

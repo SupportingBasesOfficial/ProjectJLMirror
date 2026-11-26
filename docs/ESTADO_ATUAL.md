@@ -223,7 +223,7 @@ async with db_connection() as conn:
 ### Migrations SQL
 
 As migrations ficam em `sql/` e são aplicadas pelo script `migrate` em ordem. Numeração sequencial por schema. Atualmente:
-- `sql/g1/001` → `049` (última: fix quota_events grant para jlmirror_app)
+- `sql/g1/001` → `051` (última: apm_request_log trace_id column + index)
 - `sql/monitoring/001` → `033` (última: fix config_drift tenant_id UUID→TEXT)
 - `sql/alerting/001` → `005` (última: FORCE RLS nas tabelas G23 de escalation)
 - `sql/aiops/001` → `003` (última: ENABLE+FORCE RLS em analysis_run)
@@ -539,7 +539,7 @@ async def criar(request: Request, body: MeuItem) -> dict:
 - MFA: ✅ TOTP + recovery codes implementados (2026-11-26)
 - Scripts/tasks: falta versionamento, approval flow; ✅ cancel de runs pendentes implementado (2026-11-26)
 - Security-audit: falta CRUD de regras, scan ativo, findings com remediation
-- Traces: falta busca por traceId
+- Traces: ✅ busca por traceId implementada (2026-11-26) — trace_id = X-Correlation-Id gravado no apm_request_log; GET /apm/requests?trace_id=... + UI no APMPage
 - Workflows: falta approval por step, clone entre tenants
 - Profile: sessões ativas com revogação ✅ completo; falta apenas avatar (baixo impacto)
 - Predictions: falta lifecycle (mitigate/occurred/false-positive)

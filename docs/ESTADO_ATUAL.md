@@ -517,7 +517,7 @@ async def criar(request: Request, body: MeuItem) -> dict:
 | Feature | Complexidade |
 |---|---|
 | ~~`backup`~~ | ✅ **Implementado 2026-11-26** — `g1.backup_job` (cron, target_type, pre/post_commands, retenção) + `g1.backup_snapshot` (status, size_bytes, checksum_sha256, snapshot_path, output, error_message); 10 endpoints: CRUD jobs, trigger manual, histórico de snapshots, update por worker, delete, stats 24h. BackupPage.tsx: 6 cards de stats, lista com último snapshot, expandir histórico com SHA256/duração/tamanho, modal add/edit. commit a9db944, migration 059 |
-| `firewall` — regras com versionamento, execução SSH (iptables/nftables) | Alta |
+| ~~`firewall`~~ | ✅ **Implementado 2026-11-26** — `g1.firewall_ruleset` (backend iptables/nftables/ufw, target SSH, credential_ref) + `g1.firewall_rule` (action/direction/protocol/IP/port, position) + `g1.firewall_rule_version` (snapshot JSONB) + `g1.firewall_deployment` (status, output, duration); 15 endpoints: CRUD rulesets/regras, reordenação por position, deploy cria snapshot+pending, histórico de deploys e versões. FirewallPage.tsx: 3 panels (Regras/Deploys/Versões), tabela com ↑↓, modal add/edit. commit cbaac25, migration 060 |
 | `k8s` — clusters Kubernetes, sync de recursos via kubectl | Alta |
 | `correlation` — motor de correlação de alertas, grupos, SSE | Alta |
 | `discovery` — auto-discovery SNMP, sessões de scan, bulk INSERT | Alta |

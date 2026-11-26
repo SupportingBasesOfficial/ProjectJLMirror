@@ -529,7 +529,7 @@ async def criar(request: Request, body: MeuItem) -> dict:
 | `patches` — workflow de patches: aprovação, instalação, reboot | Média |
 | `webhooks` — webhooks de saída com HMAC SHA256, delivery history | Média |
 | `marketplace` — catálogo de integrações, instalação por tenant | Média |
-| `logs` — ingestão individual e batch, busca regex, stats | Baixa |
+| ~~`logs`~~ | ✅ **Implementado 2026-11-26** — `g1.log_entry` (hypertable TimescaleDB, FORCE RLS), 5 endpoints: POST /logs, POST /logs/batch (até 1000), GET /logs (regex ~*, paginação), GET /logs/stats (by_level/top_resources/tendência 24h), DELETE /logs (purge por admin). LogsPage.tsx: aba Logs + aba Estatísticas. commit 1a5cee6, migration 055 | Baixa |
 | `assets` — inventário de ativos: hardware, software, licenças | Média |
 
 **12 features parcialmente implementadas (gaps):**

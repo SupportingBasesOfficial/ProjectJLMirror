@@ -525,7 +525,7 @@ async def criar(request: Request, body: MeuItem) -> dict:
 | `sql-console` — console SQL para admins, execução ad-hoc | Alta |
 | `chatops` — Slack/Teams: workspace, webhooks bidirecionais, comandos | Média |
 | ~~`contracts`~~ | ✅ **Implementado 2026-11-26** — `g1.contract` + `g1.contract_hour_entry` + `g1.contract_closure`; CRUD contratos, lançamento de horas, fechamento mensal com auto-soma e cálculo de valor. ContractsPage.tsx: gauge horas usadas/contratadas, filtro status, modal add/edit, painel expandível. commit 4e59aa0, migration 057 |
-| `capacity` — métricas de capacidade, thresholds, forecasts | Média |
+| ~~`capacity`~~ | ✅ **Implementado 2026-11-26** — `g1.capacity_metric` (hypertable TimescaleDB FORCE RLS) + `g1.capacity_threshold` (upsert por resource+metric); 8 endpoints: ingest unitário e batch (até 500), lista recursos com estado warn/crit, summary, thresholds CRUD, forecast linear OLS (stdlib Python) e trend time_bucket horário. CapacityPage.tsx: cards ok/warn/crit, barras coloridas com marcadores de threshold, ForecastPanel, config inline de thresholds. commit 1e6bd4d, migration 058 |
 | `patches` — workflow de patches: aprovação, instalação, reboot | Média |
 | ~~`webhooks`~~ | ✅ **Implementado 2026-11-26** — `g1.webhook_endpoint` + `g1.webhook_delivery`, 7 endpoints: CRUD completo, POST /test (HMAC-SHA256 + SSRF guard), GET /deliveries (últimas 50). WebhooksPage.tsx: lista, modal add/edit, histórico expandível. commit 1db2ea3, migration 056 |
 | `marketplace` — catálogo de integrações, instalação por tenant | Média |

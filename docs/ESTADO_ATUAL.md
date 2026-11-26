@@ -534,14 +534,14 @@ async def criar(request: Request, body: MeuItem) -> dict:
 
 **12 features parcialmente implementadas (gaps):**
 - Anomaly: falta config por device/metric, análise on-demand, false-positive marking
-- Audit: falta stats de auditoria, filtros por user/action/date range
-- Devices: sem endpoint REST dedicado `GET /devices/{id}` completo
+- Audit: ✅ filtros completos (action, subject_type, actor_id, date range) + CSV export — FALSE POSITIVE no gap original (2026-11-26)
+- Devices: frontend usa `/sources/{source_id}/resources/{resource_id}` — funcional; gap era rota cross-source (/devices/{id}) que não é usada
 - MFA: ✅ TOTP + recovery codes implementados (2026-11-26)
-- Scripts/tasks: falta versionamento, approval flow, cancel de execução
+- Scripts/tasks: falta versionamento, approval flow; ✅ cancel de runs pendentes implementado (2026-11-26)
 - Security-audit: falta CRUD de regras, scan ativo, findings com remediation
 - Traces: falta busca por traceId
 - Workflows: falta approval por step, clone entre tenants
-- Profile: falta avatar, sessões ativas com revogação
+- Profile: sessões ativas com revogação ✅ completo; falta apenas avatar (baixo impacto)
 - Predictions: falta lifecycle (mitigate/occurred/false-positive)
 - Settings: falta usage stats, modules on/off por tenant
 - Helpdesk: ~~falta recovery codes para MFA~~ ✅ implementado 2026-11-26

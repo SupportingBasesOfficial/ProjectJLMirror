@@ -527,7 +527,7 @@ async def criar(request: Request, body: MeuItem) -> dict:
 | `contracts` — contratos com clientes, banco de horas, fechamento | Média |
 | `capacity` — métricas de capacidade, thresholds, forecasts | Média |
 | `patches` — workflow de patches: aprovação, instalação, reboot | Média |
-| `webhooks` — webhooks de saída com HMAC SHA256, delivery history | Média |
+| ~~`webhooks`~~ | ✅ **Implementado 2026-11-26** — `g1.webhook_endpoint` + `g1.webhook_delivery`, 7 endpoints: CRUD completo, POST /test (HMAC-SHA256 + SSRF guard), GET /deliveries (últimas 50). WebhooksPage.tsx: lista, modal add/edit, histórico expandível. commit 1db2ea3, migration 056 |
 | `marketplace` — catálogo de integrações, instalação por tenant | Média |
 | ~~`logs`~~ | ✅ **Implementado 2026-11-26** — `g1.log_entry` (hypertable TimescaleDB, FORCE RLS), 5 endpoints: POST /logs, POST /logs/batch (até 1000), GET /logs (regex ~*, paginação), GET /logs/stats (by_level/top_resources/tendência 24h), DELETE /logs (purge por admin). LogsPage.tsx: aba Logs + aba Estatísticas. commit 1a5cee6, migration 055 | Baixa |
 | `assets` — inventário de ativos: hardware, software, licenças | Média |

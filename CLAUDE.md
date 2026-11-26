@@ -31,7 +31,8 @@ Regra: prefiro um mapa que exponha 10 pendências reais a um mapa aparentemente 
 | `DEV_AUTH_BYPASS=true` | Manter em dev até todas as features concluídas |
 | `EGRESS_ALLOW_ALL_HOSTS=true` | NUNCA em produção |
 | G12 | Autorizado — Record #68, Mauricio, 23/09/2026 |
-| G13–G15 | Requer PO unlock formal antes de qualquer implementação |
+| G13 | Autorizado — Record #69, Mauricio, 25/11/2026 (excluído: gateway de pagamento online) |
+| G14–G15 | Requer PO unlock formal antes de qualquer implementação |
 
 ## Referências vivas
 

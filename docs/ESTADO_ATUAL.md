@@ -1,5 +1,5 @@
 # Argos — Documento de Estado e Referência de Desenvolvimento
-> **Fonte de verdade** | Atualizado: 2026-11-24 | Auditado diretamente no código
+> **Fonte de verdade** | Atualizado: 2026-11-26 | Auditado diretamente no código
 
 ---
 
@@ -496,6 +496,9 @@ async def criar(request: Request, body: MeuItem) -> dict:
 | # | Item | Detalhe |
 |---|---|---|
 | 6 | ~~**RLS formal no ITSM**~~ | ✅ **Implementado 2026-11-24** — Auditoria completa: 6 tabelas `itsm.*` já tinham `FORCE RLS` + policy `NULLIF`. Gap encontrado: `itsm.incident_time_entry` tinha `ENABLE` sem `FORCE`. Migration `017_g10_time_entry_force_rls.sql` aplica `FORCE ROW LEVEL SECURITY` + recria policy com padrão `NULLIF`. Tabelas `g1.change_*` usam isolamento via tenant-scoped connection (by design, sem RLS). |
+| 7 | ~~**MFA timing attack**~~ | ✅ **Corrigido 2026-11-25** — `hmac.compare_digest()` em `account_security.py:197-200` em vez de `==` para comparação de código TOTP. |
+| 8 | ~~**ITSM adapter_instance_ref hardcoded**~~ | ✅ **Corrigido 2026-11-25** — `g10_create_incident` lê `itsm_adapter_instance_ref` dinamicamente de `g1.tenant_settings`. Migrations: `z_integration/020_g10_itsm_adapter_ref.sql` + `g1/033_itsm_adapter_ref.sql`. Coluna per-tenant, exception explícita `g10.itsm_adapter_not_configured` quando NULL. |
+| 9 | ~~**config_drift tenant_id tipo errado**~~ | ✅ **Corrigido 2026-11-26** — `config_baseline.tenant_id` e `config_drift_event.tenant_id` eram `UUID` mas devem ser `TEXT` (igual a `g1.tenants.tenant_id`). Worker falhava silenciosamente. Migrations: `monitoring/025` corrigido + `monitoring/033_fix_config_drift_tenant_id.sql` novo. |
 
 ### PRÉ-PRODUÇÃO (obrigatório antes do piloto)
 

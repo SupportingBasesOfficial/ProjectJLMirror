@@ -533,7 +533,7 @@ async def criar(request: Request, body: MeuItem) -> dict:
 | `assets` — inventário de ativos: hardware, software, licenças | Média |
 
 **12 features parcialmente implementadas (gaps):**
-- Anomaly: falta config por device/metric, análise on-demand, false-positive marking
+- Anomaly: ✅ config por device/metric (threshold + enable/disable), scan on-demand ("Scan agora"), false-positive marking — commit a7d5e41, migration 054. Fix de bug latente: api/client.ts tratava 204 como JSON (todos os DELETE)
 - Audit: ✅ filtros completos (action, subject_type, actor_id, date range) + CSV export — FALSE POSITIVE no gap original (2026-11-26)
 - Devices: frontend usa `/sources/{source_id}/resources/{resource_id}` — funcional; gap era rota cross-source (/devices/{id}) que não é usada
 - MFA: ✅ TOTP + recovery codes implementados (2026-11-26)

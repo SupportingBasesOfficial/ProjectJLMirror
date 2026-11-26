@@ -543,7 +543,7 @@ async def criar(request: Request, body: MeuItem) -> dict:
 - Workflows: falta approval por step, clone entre tenants
 - Profile: sessões ativas com revogação ✅ completo; falta apenas avatar (baixo impacto)
 - Predictions: ✅ lifecycle implementado (mitigated/occurred/false_positive) — upsert por resource_id+metric_id, botões no card, audit event — commit 2c11612, migration 053
-- Settings: falta usage stats, modules on/off por tenant
+- Settings: ✅ usage stats (dispositivos/usuários/automações/clientes + limites de plano) e módulos on/off por tenant — commit a10358b, sem migration (usa g1.feature_flag + g1.plan_quotas existentes)
 - Helpdesk: ~~falta recovery codes para MFA~~ ✅ implementado 2026-11-26
 
 ### BLOQUEADO — decisão explícita

@@ -223,11 +223,11 @@ async with db_connection() as conn:
 ### Migrations SQL
 
 As migrations ficam em `sql/` e são aplicadas pelo script `migrate` em ordem. Numeração sequencial por schema. Atualmente:
-- `sql/g1/001` → `039` (última: automação SSH credentials)
-- `sql/monitoring/001` → `025`
-- `sql/alerting/001` → `006`
-- `sql/aiops/001` → `002`
-- `sql/z_integration/001` → `017`
+- `sql/g1/001` → `049` (última: fix quota_events grant para jlmirror_app)
+- `sql/monitoring/001` → `033` (última: fix config_drift tenant_id UUID→TEXT)
+- `sql/alerting/001` → `005` (última: FORCE RLS nas tabelas G23 de escalation)
+- `sql/aiops/001` → `003` (última: ENABLE+FORCE RLS em analysis_run)
+- `sql/z_integration/001` → `020` (última: g10 itsm_adapter_ref dinâmico)
 
 **Para aplicar migrations:** migrations são aplicadas automaticamente no `docker compose up` pelo serviço `migrate`.
 
@@ -418,7 +418,7 @@ async def criar(request: Request, body: MeuItem) -> dict:
 | APM | `APMPage.tsx` | `apm.py` | g1/033 | ✅ |
 | Feature Flags | `FeatureFlagsPage.tsx` | `feature_flags.py` | g1/031 | ✅ |
 | Tenant Settings | `TenantSettingsPage.tsx` | `tenant_settings.py` | g1/032 | ✅ |
-| Account Security / MFA | `AccountSecurityPage.tsx` | `account_security.py` | g1/030 | ✅ TOTP + LGPD |
+| Account Security / MFA | `AccountSecurityPage.tsx` | `account_security.py` | g1/030, g1/050 | ✅ TOTP + LGPD + recovery codes |
 | API Keys | `ApiKeysPage.tsx` | `api_keys.py` | g1/013 | ✅ |
 | Equipe / Usuários | `TeamPage.tsx` + `UsersAdminPage.tsx` | `tenant.py` + `user_admin.py` | g1/004 | ✅ |
 | Auditoria | `AuditPage.tsx` | `observability.py` | g1/002 | ✅ |
@@ -453,7 +453,7 @@ async def criar(request: Request, body: MeuItem) -> dict:
 | SSH paramiko | ✅ | Suporta RSA, Ed25519, ECDSA; known_hosts estrito |
 | Docker healthchecks | ✅ | db, keycloak, api, bff, worker |
 | DEV_AUTH_BYPASS | ✅ dev | `true` em dev (mantido até fim do desenvolvimento) |
-| TLS BFF | ❌ | Pendente — pré-produção |
+| TLS BFF | ✅ implementado | `bff/main.py:_tls_paths()` — só falta cert em produção (config: TLS_CERT_FILE + TLS_KEY_FILE) |
 | Tokens Zabbix | 🔒 PERMANENTE | NÃO rotacionar — ver seção Constraints |
 
 ### Cobertura de testes
@@ -536,7 +536,7 @@ async def criar(request: Request, body: MeuItem) -> dict:
 - Anomaly: falta config por device/metric, análise on-demand, false-positive marking
 - Audit: falta stats de auditoria, filtros por user/action/date range
 - Devices: sem endpoint REST dedicado `GET /devices/{id}` completo
-- MFA: TOTP existe, falta recovery codes
+- MFA: ✅ TOTP + recovery codes implementados (2026-11-26)
 - Scripts/tasks: falta versionamento, approval flow, cancel de execução
 - Security-audit: falta CRUD de regras, scan ativo, findings com remediation
 - Traces: falta busca por traceId
@@ -544,7 +544,7 @@ async def criar(request: Request, body: MeuItem) -> dict:
 - Profile: falta avatar, sessões ativas com revogação
 - Predictions: falta lifecycle (mitigate/occurred/false-positive)
 - Settings: falta usage stats, modules on/off por tenant
-- Helpdesk: falta recovery codes para MFA (TOTP existe, recovery não)
+- Helpdesk: ~~falta recovery codes para MFA~~ ✅ implementado 2026-11-26
 
 ### BLOQUEADO — decisão explícita
 

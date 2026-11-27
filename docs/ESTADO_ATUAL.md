@@ -1,5 +1,5 @@
 # Argos — Documento de Estado e Referência de Desenvolvimento
-> **Fonte de verdade** | Atualizado: 2026-11-26 | Auditado diretamente no código
+> **Fonte de verdade** | Atualizado: 2026-11-27 | Auditado diretamente no código
 
 ---
 
@@ -431,7 +431,7 @@ async def criar(request: Request, body: MeuItem) -> dict:
 | Client Portal | `ClientPortalPage.tsx` | `client_portal.py` | — | ✅ |
 | Onboarding | `OnboardingPage.tsx` | `onboarding.py` | g1/012 | ✅ self-managed |
 | Platform (geral) | `PlatformPage.tsx` | `platform.py` | — | ✅ |
-| Platform Admin | `PlatformAdminPage.tsx` | `platform.py` | — | ✅ |
+| Platform Admin | `PlatformAdminPage.tsx` | `platform.py` | g1/072 | ✅ |
 | Permissões | `PermissionCatalogPage.tsx` | `tenant.py` | g1/004 + g1/007 | ✅ via API |
 | TV Mode | `TVModePage.tsx` | — | g1/025 | ✅ |
 | Custom Dashboard | `CustomDashboardPage.tsx` | `layout.py` | g1/026 | ✅ server-side |
@@ -488,6 +488,7 @@ async def criar(request: Request, body: MeuItem) -> dict:
 | # | Item | Detalhe | Tipo |
 |---|---|---|---|
 | 1 | ~~**Teia cross-tenant (Platform Admin)**~~ | ✅ **Implementado 2026-11-24** — `GET /api/v1/platform/teia` + `PlatformTeiaPage.tsx`; Shell.tsx branch em `is_platform_admin`; source_count via `asyncio.gather` com `db_tenant_connection` por tenant | Frontend + API |
+| — | ~~**Platform Admin mega-tech**~~ | ✅ **Implementado 2026-11-27** — 4 capacidades novas: (1) Audit Log cross-tenant via SECURITY DEFINER `audit.list_all_events()` + migration 072 + `GET /api/v1/platform/audit` + aba AuditTab com filtros e autorefresh 15s; (2) Quota Health por tenant com progress bars por quota_key, member_count + source_count via db_tenant_connection, autorefresh 30s; (3) Suspend/Restore tenant via `PATCH /api/v1/platform/tenants/{id}/state` + ConfirmModal na TenantsTab; (4) Billing Overview cross-tenant com stat cards (ativos/expirando/encerrados) + tabela de contratos com days_remaining colorido — commit d5bc1ca, migration 072 | Frontend + API |
 | 2 | ~~**Device view — layout customizável**~~ | ✅ **Implementado 2026-11-24** — `SECTION_DEFS` + `SectionHeader` (↑↓ + eye toggle); `sectionOrder`/`hiddenSections` state; `DeviceDetail.tsx` return() refatorado com `sectionOrder.map`; persistência via `GET/PUT /api/v1/layout?view_type=device_panel` | Frontend |
 | 3 | ~~**Fluxo completo de gestão de contas**~~ | ✅ **Implementado 2026-11-24** — `api/routers/user_admin.py` com `GET/POST /api/v1/admin/users`, PATCH profile, PATCH role, POST deactivate/reactivate/reset-password, DELETE; TV Mode via `GET/POST /api/v1/admin/display-tokens` + retire; `UsersAdminPage.tsx` paths corrigidos de `/api/admin/` → `/api/v1/admin/`; Keycloak rollback automático em falha de DB; delete seguro (remove membro do tenant, só deleta KC se zero memberships restantes) | Frontend + API |
 

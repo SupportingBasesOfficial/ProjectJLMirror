@@ -1,5 +1,5 @@
 # Argos — Documento de Estado e Referência de Desenvolvimento
-> **Fonte de verdade** | Atualizado: 2026-11-27 (worker heartbeat) | Auditado diretamente no código
+> **Fonte de verdade** | Atualizado: 2026-11-27 (keycloak theme) | Auditado diretamente no código
 
 ---
 
@@ -511,6 +511,7 @@ async def criar(request: Request, body: MeuItem) -> dict:
 | P3 | Secrets em produção (não usar defaults de dev) | **Decidido, não implementado** — falta provisionar secrets reais no OpenBao |
 | P4 | EGRESS allowlist restrita | ✅ **Implementado 2026-11-27** — `production_preflight.py` verifica `EGRESS_ALLOW_ALL_HOSTS=false` e `EGRESS_ALLOW_HOSTS` não-vazio; `docker-compose.prod.yml` força `EGRESS_ALLOW_ALL_HOSTS="false"` em api e worker; `.env.prod.example` documenta como obrigatório (commit af0d5e8) |
 | P5 | Worker heartbeat | ✅ **Implementado 2026-11-27** — `g1.worker_heartbeat` (migration 073); `ResilientWorker._write_heartbeat()` faz UPSERT após cada tick (best-effort); `GET /api/v1/platform/health` retorna lista de workers com `alive` (last_seen_at < 60s) e `status=degraded` se algum parado (commit e1093b5) |
+| P6 | Keycloak theme Argos | ✅ **Implementado 2026-11-27** — volume `keycloak-theme/argos` montado em `docker-compose.yml`; `loginTheme=argos` no `realm-jlmirror.json`; páginas: `login.ftl`, `login-reset-password.ftl`, `login-update-password.ftl`, `error.ftl` — identidade teal Argos + logo JL, PT-BR (commit 56a593a) |
 
 ### BACKLOG DE LONGO PRAZO (feature parity TS→Python)
 

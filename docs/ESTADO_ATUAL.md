@@ -1,5 +1,5 @@
 # Argos — Documento de Estado e Referência de Desenvolvimento
-> **Fonte de verdade** | Atualizado: 2026-11-27 (G13 Phase 3c completo — 8/10 quota keys com enforcement) | Auditado diretamente no código
+> **Fonte de verdade** | Atualizado: 2026-11-27 (marketplace implementado — backlog TS→Python 15/15 completo) | Auditado diretamente no código
 
 ---
 
@@ -535,6 +535,7 @@ async def criar(request: Request, body: MeuItem) -> dict:
 | ~~`webhooks`~~ | ✅ **Implementado 2026-11-26** — `g1.webhook_endpoint` + `g1.webhook_delivery`, 7 endpoints: CRUD completo, POST /test (HMAC-SHA256 + SSRF guard), GET /deliveries (últimas 50). WebhooksPage.tsx: lista, modal add/edit, histórico expandível. commit 1db2ea3, migration 056 |
 | ~~`logs`~~ | ✅ **Implementado 2026-11-26** — `g1.log_entry` (hypertable TimescaleDB, FORCE RLS), 5 endpoints: POST /logs, POST /logs/batch (até 1000), GET /logs (regex ~*, paginação), GET /logs/stats (by_level/top_resources/tendência 24h), DELETE /logs (purge por admin). LogsPage.tsx: aba Logs + aba Estatísticas. commit 1a5cee6, migration 055 | Baixa |
 | ~~`assets`~~ | ✅ **Implementado 2026-11-26** — `g1.asset` (tabela única, asset_type: hardware/software/license); 7 endpoints: list+search, create, get, update, delete, stats (total/hw/sw/lic/expiring_soon/expired). AssetsPage.tsx: 6 stat cards, tabs Todos/Hardware/Software/Licenças, modal dinâmico por tipo, ExpiryBadge (amarelo ≤30d, vermelho expirado). commit 4cf6646, migration 068 |
+| ~~`marketplace`~~ | ✅ **Implementado 2026-11-27** — `g1.marketplace_integration` (catálogo global, 12 integrações seed: Slack/Teams/PagerDuty/Opsgenie/Jira/ServiceNow/Grafana/Prometheus/S3/Telegram/Webhook/Ansible) + `g1.tenant_integration` (instalações por tenant, UNIQUE tenant+integration); 9 endpoints: catálogo list/get/create/patch, installed list, install/uninstall/toggle/stats; MarketplacePage.tsx: 5 stat cards, tabs Catálogo/Instaladas, filtro por categoria (pills), cards com install/uninstall/toggle ativo-inativo, error_detail display. commit f5a1c0a, migration 074 |
 
 **12 features parcialmente implementadas (gaps):**
 - Anomaly: ✅ config por device/metric (threshold + enable/disable), scan on-demand ("Scan agora"), false-positive marking — commit a7d5e41, migration 054. Fix de bug latente: api/client.ts tratava 204 como JSON (todos os DELETE)

@@ -1,5 +1,5 @@
 # Argos — Documento de Estado e Referência de Desenvolvimento
-> **Fonte de verdade** | Atualizado: 2026-11-27 (marketplace implementado — backlog TS→Python 15/15 completo) | Auditado diretamente no código
+> **Fonte de verdade** | Atualizado: 2026-11-27 (marketplace + testes integração — backlog 15/15 + test_marketplace 14 casos) | Auditado diretamente no código
 
 ---
 

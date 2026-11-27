@@ -539,7 +539,7 @@ async def criar(request: Request, body: MeuItem) -> dict:
 - ~~Scripts/tasks~~ | ✅ Implementado 2026-11-27 — approval flow (submit/approve/reject) + version history automático por update de conteúdo; block de trigger se approval_required e não aprovado — commit 813420c, migration 069
 - Security-audit: ✅ CRUD de regras (severity/condition_type), scan ativo (metric_threshold + manual, deduplicado), findings com status/remediation — commit 6c9d7ec, migration 052
 - Traces: ✅ busca por traceId implementada (2026-11-26) — trace_id = X-Correlation-Id gravado no apm_request_log; GET /apm/requests?trace_id=... + UI no APMPage
-- Workflows: falta approval por step, clone entre tenants
+- Workflows: ✅ Implementado 2026-11-27 — CRUD de fluxos, passos com approval_required, execução step-a-step (pending→running→waiting_approval→approved/rejected), clone entre tenants (platform admin), WorkflowsPage.tsx — commit 362e0dc, migration 070
 - Profile: sessões ativas com revogação ✅ completo; falta apenas avatar (baixo impacto)
 - Predictions: ✅ lifecycle implementado (mitigated/occurred/false_positive) — upsert por resource_id+metric_id, botões no card, audit event — commit 2c11612, migration 053
 - Settings: ✅ usage stats (dispositivos/usuários/automações/clientes + limites de plano) e módulos on/off por tenant — commit a10358b, sem migration (usa g1.feature_flag + g1.plan_quotas existentes)

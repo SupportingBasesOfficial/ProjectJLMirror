@@ -1,5 +1,5 @@
 # Argos — Documento de Estado e Referência de Desenvolvimento
-> **Fonte de verdade** | Atualizado: 2026-11-27 | Auditado diretamente no código
+> **Fonte de verdade** | Atualizado: 2026-11-27 (G13 Phase 3b email delivery) | Auditado diretamente no código
 
 ---
 
@@ -500,7 +500,7 @@ async def criar(request: Request, body: MeuItem) -> dict:
 | 7 | ~~**MFA timing attack**~~ | ✅ **Corrigido 2026-11-25** — `hmac.compare_digest()` em `account_security.py:197-200` em vez de `==` para comparação de código TOTP. |
 | 8 | ~~**ITSM adapter_instance_ref hardcoded**~~ | ✅ **Corrigido 2026-11-25** — `g10_create_incident` lê `itsm_adapter_instance_ref` dinamicamente de `g1.tenant_settings`. Migrations: `z_integration/020_g10_itsm_adapter_ref.sql` + `g1/033_itsm_adapter_ref.sql`. Coluna per-tenant, exception explícita `g10.itsm_adapter_not_configured` quando NULL. |
 | 9 | ~~**config_drift tenant_id tipo errado**~~ | ✅ **Corrigido 2026-11-26** — `config_baseline.tenant_id` e `config_drift_event.tenant_id` eram `UUID` mas devem ser `TEXT` (igual a `g1.tenants.tenant_id`). Worker falhava silenciosamente. Migrations: `monitoring/025` corrigido + `monitoring/033_fix_config_drift_tenant_id.sql` novo. |
-| 10 | ~~**G13 Phase 3 — enforcement de quota**~~ | ✅ **Corrigido 2026-11-26** — `shared/quota.py` existia mas tinha 2 bugs: (a) query de resolução `tenant → plan` usava `c.tenant_id` inexistente em `g1.contracts` — corrigido com JOIN `tenants → commercial_accounts → contracts → plan_quotas`; (b) grant em `g1.quota_events` era só para `jlmirror_owner`, app não conseguia inserir — migration `049` adiciona grant para `jlmirror_app`. Enforcement ativo em: `max_devices` (monitoring.py), `max_users` (user_admin.py), `max_client_tenants` (client_companies.py). Notificação tripla (JL + tenant admin + MSP admin) logada como `quota_exceeded_notification_dispatched`; delivery real via G9 fica para Phase 3b. |
+| 10 | ~~**G13 Phase 3 — enforcement de quota**~~ | ✅ **Corrigido 2026-11-26** — `shared/quota.py` existia mas tinha 2 bugs: (a) query de resolução `tenant → plan` usava `c.tenant_id` inexistente em `g1.contracts` — corrigido com JOIN `tenants → commercial_accounts → contracts → plan_quotas`; (b) grant em `g1.quota_events` era só para `jlmirror_owner`, app não conseguia inserir — migration `049` adiciona grant para `jlmirror_app`. Enforcement ativo em: `max_devices` (monitoring.py), `max_users` (user_admin.py), `max_client_tenants` (client_companies.py). **Phase 3b** ✅ **Implementado 2026-11-27** — `_send_quota_email()` async (run_in_executor sobre smtplib síncrono, best-effort); `_record_and_notify()` envia e-mail real via `asyncio.gather()` para destinatários deduplicados (jl_admins + tenant_admins + msp_admins); template `quota_exceeded` PT-BR em `providers/email.py`. commit 4637e5b |
 
 ### PRÉ-PRODUÇÃO (obrigatório antes do piloto)
 

@@ -536,7 +536,7 @@ async def criar(request: Request, body: MeuItem) -> dict:
 - Audit: ✅ filtros completos (action, subject_type, actor_id, date range) + CSV export — FALSE POSITIVE no gap original (2026-11-26)
 - Devices: frontend usa `/sources/{source_id}/resources/{resource_id}` — funcional; gap era rota cross-source (/devices/{id}) que não é usada
 - MFA: ✅ TOTP + recovery codes implementados (2026-11-26)
-- Scripts/tasks: falta versionamento, approval flow; ✅ cancel de runs pendentes implementado (2026-11-26)
+- ~~Scripts/tasks~~ | ✅ Implementado 2026-11-27 — approval flow (submit/approve/reject) + version history automático por update de conteúdo; block de trigger se approval_required e não aprovado — commit 813420c, migration 069
 - Security-audit: ✅ CRUD de regras (severity/condition_type), scan ativo (metric_threshold + manual, deduplicado), findings com status/remediation — commit 6c9d7ec, migration 052
 - Traces: ✅ busca por traceId implementada (2026-11-26) — trace_id = X-Correlation-Id gravado no apm_request_log; GET /apm/requests?trace_id=... + UI no APMPage
 - Workflows: falta approval por step, clone entre tenants

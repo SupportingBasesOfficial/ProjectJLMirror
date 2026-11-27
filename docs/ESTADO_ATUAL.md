@@ -1,5 +1,5 @@
 # Argos — Documento de Estado e Referência de Desenvolvimento
-> **Fonte de verdade** | Atualizado: 2026-11-27 (keycloak theme) | Auditado diretamente no código
+> **Fonte de verdade** | Atualizado: 2026-11-27 (testes bloco6) | Auditado diretamente no código
 
 ---
 
@@ -469,6 +469,7 @@ async def criar(request: Request, body: MeuItem) -> dict:
 | `test_wave_routers.py` | Routers Wave 1-3 (account_security, executive, apm, etc.) |
 | `test_routers_bloco4a/4b` | Routers bloco 4 |
 | `test_routers_bloco5.py` | billing, automation, sla, kb, layout, infra, branding, bugs, api-keys, maintenance, status, changes, escalation |
+| `test_routers_bloco6.py` | backup, firewall, k8s, correlation, discovery, data_transfer, sql_console, chatops — list + create/get + validação; sql_console rejeita non-SELECT |
 | `test_ssrf_ratelimit_unit.py` | SSRF + rate limit unit |
 | `test_credentials.py` | Credentials Zabbix |
 | `test_contract_conformance.py` | Conformidade de contratos |
@@ -512,6 +513,7 @@ async def criar(request: Request, body: MeuItem) -> dict:
 | P4 | EGRESS allowlist restrita | ✅ **Implementado 2026-11-27** — `production_preflight.py` verifica `EGRESS_ALLOW_ALL_HOSTS=false` e `EGRESS_ALLOW_HOSTS` não-vazio; `docker-compose.prod.yml` força `EGRESS_ALLOW_ALL_HOSTS="false"` em api e worker; `.env.prod.example` documenta como obrigatório (commit af0d5e8) |
 | P5 | Worker heartbeat | ✅ **Implementado 2026-11-27** — `g1.worker_heartbeat` (migration 073); `ResilientWorker._write_heartbeat()` faz UPSERT após cada tick (best-effort); `GET /api/v1/platform/health` retorna lista de workers com `alive` (last_seen_at < 60s) e `status=degraded` se algum parado (commit e1093b5) |
 | P6 | Keycloak theme Argos | ✅ **Implementado 2026-11-27** — volume `keycloak-theme/argos` montado em `docker-compose.yml`; `loginTheme=argos` no `realm-jlmirror.json`; páginas: `login.ftl`, `login-reset-password.ftl`, `login-update-password.ftl`, `error.ftl` — identidade teal Argos + logo JL, PT-BR (commit 56a593a) |
+| P7 | Testes de integração — módulos Nov 2026 | ✅ **Implementado 2026-11-27** — `test_routers_bloco6.py`: 8 módulos sem cobertura (backup, firewall, k8s, correlation, discovery, data_transfer, sql_console, chatops); padrão bloco5 — module-scoped fixtures, `db_available` skip guard, BFF context mockado; 24 testes (commit 6b6c634) |
 
 ### BACKLOG DE LONGO PRAZO (feature parity TS→Python)
 

@@ -504,12 +504,12 @@ async def criar(request: Request, body: MeuItem) -> dict:
 
 ### PRÉ-PRODUÇÃO (obrigatório antes do piloto)
 
-| # | Item |
-|---|---|
-| P1 | `DEV_AUTH_BYPASS=false` |
-| P2 | TLS no BFF |
-| P3 | Secrets em produção (não usar defaults de dev) |
-| P4 | Revisar EGRESS_ALLOW_HOSTS para allowlist restrita |
+| # | Item | Estado |
+|---|---|---|
+| P1 | `DEV_AUTH_BYPASS=false` | **Implementado** — código bloqueia bypass em produção por 3 camadas; falta teste end-to-end com Keycloak real (depende de P2+P3) |
+| P2 | TLS no BFF | **Decidido, não implementado** — código suporta (`_tls_paths()`); falta provisionar cert + configurar env de deploy |
+| P3 | Secrets em produção (não usar defaults de dev) | **Decidido, não implementado** — falta provisionar secrets reais no OpenBao |
+| P4 | EGRESS allowlist restrita | ✅ **Implementado 2026-11-27** — `production_preflight.py` verifica `EGRESS_ALLOW_ALL_HOSTS=false` e `EGRESS_ALLOW_HOSTS` não-vazio; `docker-compose.prod.yml` força `EGRESS_ALLOW_ALL_HOSTS="false"` em api e worker; `.env.prod.example` documenta como obrigatório (commit af0d5e8) |
 
 ### BACKLOG DE LONGO PRAZO (feature parity TS→Python)
 

@@ -1,5 +1,5 @@
 # Argos — Documento de Estado e Referência de Desenvolvimento
-> **Fonte de verdade** | Atualizado: 2026-11-27 (marketplace + admin UI + testes — backlog 15/15 completo) | Auditado diretamente no código
+> **Fonte de verdade** | Atualizado: 2026-11-28 (PlatformAdminShell — workspace exclusivo para admins, bifurcação em App.tsx) | Auditado diretamente no código
 
 ---
 

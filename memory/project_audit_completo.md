@@ -1,0 +1,432 @@
+---
+name: project-audit-completo
+description: Auditoria completa ponta-a-ponta do sistema JLMirror/Argos — 12 agentes, 1.1M tokens, 206 tool calls — 2026-12-08
+metadata:
+  type: project
+---
+
+# MAPA COMPLETO — ARGOS / JLMIRROR
+## Relatório de Arquitetura e Roadmap — 2026-12-08
+## Produzido por: 12 agentes em 3 fases (Discovery × 6, Gap Analysis × 5, Synthesis × 1)
+## Total: 1.137.258 tokens · 206 tool calls
+
+---
+
+# 1. RESUMO EXECUTIVO
+
+O sistema Argos/JLMirror tem infraestrutura sólida e profunda: 45 routers de API, 55+ páginas frontend, 74+ migrations SQL, 25+ workers cooperativos, BFF com OIDC/PKCE/CSRF completo e pipeline de alertas operacional via Zabbix. A implementação ultrapassou em muito o spec formal (parado na Phase 10, código em ~migration 074). O sistema está funcional em dev mas tem quatro bloqueadores de produção real: (1) ~40 tabelas com tenant_id sem FORCE RLS no banco; (2) módulo de audit sem endpoint de leitura para tenant:admin/auditor; (3) bug ativo que permite token TV escrever dados; (4) worker de relatórios nunca processa triggers manuais. Todos os requisitos do cliente listados (TV kiosk, alertas, relatórios, audit robusto, UX de tabelas) têm infraestrutura de backend parcial ou completa — o work restante é predominantemente de completude e correção, não de arquitetura nova.
+
+---
+
+# 2. MAPA DE ESTADO — POR MÓDULO
+
+## Autenticação e Sessão
+
+| Módulo | Estado | Detalhe |
+|---|---|---|
+| OIDC/PKCE flow (Keycloak) | [OK] | BFF completo, callback, cookies httpOnly, CSRF double-submit |
+| Sessão gerenciada (browser_sessions) | [OK] | Handle como digest SHA-256, expiração, revogação |
+| Logout (RP-initiated + server-side KC) | [OK] | Implementado e comprovado |
+| Dev bypass (`/auth/dev-login`) | [OK] | Guard correto — `is_development AND DEV_AUTH_BYPASS` |
+| TV/kiosk auth (`/auth/tv`) | [OK] | Troca display token por sessão restrita, kiosk kind |
+| MFA/TOTP (AccountSecurityPage) | [OK] | QR code, validação, recovery codes |
+| Gravação de auth events em audit | [PARCIAL] | `session.login` e `session.logout` gravados. Faltam: `session.login_failed`, `session.mfa_failed`, `session.mfa_success`, `session.expired`, `dev_login.used`, `session.tv_auth_failed` |
+| IP/user-agent em auth events | [FALTA] | Nenhum dos eventos de autenticação captura `ip_address` ou `user_agent` |
+
+## Identidade e RBAC
+
+| Módulo | Estado | Detalhe |
+|---|---|---|
+| Principals (human, platform_admin, display) | [OK] | 3 kinds, tabela g1.principals sem RLS intencional |
+| Tenant memberships + roles | [OK] | admin/operator/viewer/auditor/custom; role mapping em access.py |
+| Delegated grants (MSP delegation) | [OK] | Fail-closed: exige relationship ativa |
+| `audit:read` permission atom | [FALTA] | Vocabulário tem 8 átomos; `audit:read` não existe. Role `auditor` não tem endpoint dedicado |
+| `display:read` permission atom | [FALTA] | Controle por `ctx['kind']` não por átomo de permissão — frágil |
+| Platform admin cross-tenant | [OK] | `platform_admin_principal`, TENANT_ALL, via platform.py |
+| `report:*`, `layout:*`, `notifications:*`, `oncall:*` atoms | [FALTA] | Domínios sem átomo formal; verificação ad-hoc ou ausente |
+
+## Monitoramento e Inventário
+
+| Módulo | Estado | Detalhe |
+|---|---|---|
+| Sync Zabbix (scheduler + workers) | [OK] | problem_state, inventory, metrics, current_state, history — todos com ResilientWorker |
+| MonitoringPage (Sources) | [OK] | Busca por texto, bulk-select, credenciais, discovery de grupos |
+| InventoryPage + DeviceDetail | [OK] | 248+1769 linhas, gráficos de série temporal, histórico de alertas |
+| InfraPage (servidores/redes) | [OK] | 509 linhas |
+| Discovery (SNMP/ping) | [OK] | Sessões de scan, bulk upsert, migration 063 |
+| K8s (clusters, recursos, sync) | [OK] | Migration 061; sem RLS — gap |
+| Config Drift | [OK] | Baselines CRUD, scan, acknowledge/resolve, migration 032 |
+| Synthetic checks (HTTP health) | [PARCIAL] | Worker implementado. Falta: integração com `alerting.alert` — falhas vão por e-mail direto, invisíveis no dashboard de alertas |
+| Assets (hardware/software/licenças) | [OK] | Migration 068; sem RLS — gap |
+| Patches (scan, aprovação, jobs) | [OK] | Migration 067; sem RLS — gap |
+| Capacity (métricas, threshold, forecast) | [OK] | Migration 058, hypertable, forecast linear 30d |
+| Backup (jobs, snapshots SHA256) | [OK] | Migration 059; sem RLS — gap |
+| Firewall (rulesets, deploy SSH) | [OK] | Migration 060, versionamento; sem RLS — gap |
+
+## Sistema de Alertas
+
+| Módulo | Estado | Detalhe |
+|---|---|---|
+| Alert policies com versionamento | [OK] | alerting.alert_policy + alert_policy_version, imutável |
+| Pipeline Zabbix → alerting.alert | [OK] | problem_state worker → alerting_eval.evaluate_problem_policies() — única origem de criação de alertas |
+| Alertmanager webhook (ingestão G34) | [PARCIAL] | `g1.alertmanager_event` armazena eventos. Falta: worker que converta `alertmanager_event` → `alerting.alert`. Eventos do Alertmanager NÃO aparecem no dashboard de alertas |
+| ACK, snooze/unsnooze (G21) | [OK] | Implementado com role dedicada |
+| AlertsPage (frontend) | [PARCIAL] | Filtros de lifecycle e severidade. Falta: busca por texto, filtro por resource_id/policy_id |
+| AlertDetail sub-view | [OK] | 492 linhas, histórico de transições, ack_history |
+| Thresholds nativos Argos | [FALTA] | Não existe `monitoring.native_threshold_rule`. Todos os alertas são derivados do Zabbix. Para produção imediata: usar Caminho B (Alertmanager) |
+| `alerting.alert_snooze` FORCE RLS | [PARCIAL] | ENABLE RLS existe (migration 003), FORCE RLS ausente — owner bypass |
+| Conflito migration alerting/002 | [LIXO] | `002` cria `alerting.alert` e `alerting.alert_transition` sem `IF NOT EXISTS` que `001` já criou — falha em produção |
+| FORCE RLS triplicado (escalation) | [LIXO] | Migrations 004+005+050 repetem ENABLE+FORCE RLS em escalation_policy/step/alert_escalation — 050 é redundante |
+| Synthetic → alerting.alert integração | [FALTA] | `synthetic_checker.py` envia e-mail direto, sem criar alerta formal |
+
+## Incidentes e ITSM
+
+| Módulo | Estado | Detalhe |
+|---|---|---|
+| IncidentsPage (gestão + comentários + timeline) | [OK] | 448 linhas; falta busca por texto |
+| ITSMPage (RFC, aprovação, workflows) | [OK] | 682 linhas; falta busca por texto |
+| IncidentResponsePage (políticas G11) | [OK] | 685 linhas |
+| itsm.incident (RLS) | [FALTA] | Sem RLS — isolamento apenas por filtros em código |
+| incident_response.action_request (RLS) | [FALTA] | Sem RLS |
+| Workflows com approval por step | [OK] | Migration 070, clone entre tenants |
+
+## Notificações e Escalação
+
+| Módulo | Estado | Detalhe |
+|---|---|---|
+| Notification dispatch (G9) email/Slack/WhatsApp | [OK] | Worker, outbox, evidence, respeita G20/G21 |
+| NotificationChannelsPage | [OK] | 517 linhas, testes de canal |
+| EscalationPage (G23) | [OK] | 639 linhas, políticas com FORCE RLS |
+| OncallPage + shifts | [OK] | 534 linhas; tabelas sem RLS — gap |
+| ChatOps (Slack/Teams workspaces) | [OK] | Migration 066; tabela sem RLS — gap |
+| Push notifications (VAPID) | [OK] | sw.js, subscription, tabela push_subscription |
+
+## SLA e Relatórios
+
+| Módulo | Estado | Detalhe |
+|---|---|---|
+| SLAPage (agreements + breach tracking) | [OK] | 367 linhas, tabelas com RLS |
+| ReportsPage (templates + schedules + history) | [PARCIAL] | UI 590 linhas, worker G33 implementado. Bug crítico: trigger manual não é processado (inserido como pending mas worker não lê pending sem schedule_id) |
+| Tipos de relatório | [PARCIAL] | Apenas 3: alert_summary, sla_summary, incident_summary. Faltam: uptime, inventory, security, capacity, patch, synthetic, audit_summary |
+| RLS em report_template/schedule/delivery | [FALTA] | 3 tabelas sem RLS — gap de segurança |
+| Armazenamento do conteúdo gerado | [FALTA] | report_delivery não tem campo de output; relatório enviado por e-mail e descartado |
+| PATCH em templates/schedules | [FALTA] | Não existe endpoint de update; requer delete+recreate |
+| Preview de relatório sem envio | [FALTA] | Não existe endpoint de preview |
+| Suporte a cron expression | [FALTA] | Apenas interval_secs >= 3600; sem "todo dia às 08h", sem fuso horário |
+| Templates definidos por platform_admin | [FALTA] | Templates são exclusivamente tenant-scoped |
+
+## Modo TV / Dashboard
+
+| Módulo | Estado | Detalhe |
+|---|---|---|
+| TVModePage (/tv) | [PARCIAL] | 429 linhas, kiosk full-screen, SSE, reconexão 10s. Lê template de localStorage — incompatível com TVs dedicadas que nunca compartilham localStorage com browser do admin |
+| NOCDashboard (dashboard principal) | [OK] | SSE /noc/stream, widgets drag-and-drop, template system |
+| CustomDashboardPage (3 modos: PC/TV/Mobile) | [OK] | Layout persistido no backend, 8 tipos de widget |
+| ExecutiveDashboardPage | [OK] | 298 linhas, KPIs cross-tenant, auto-refresh 60s |
+| Token TV (display_principal) — backend | [OK] | API completa: criar, listar, revogar (tenant:admin e platform_admin) |
+| Token TV — UI de gestão | [FALTA] | Nenhuma tela para criar/listar/revogar tokens display_principal. Backend 100% pronto; frontend 0% |
+| Layout publicado pelo admin para todos os TVs | [FALTA] | Não existe mecanismo de layout-template compartilhado. Cada display_principal tem layout próprio via user_layout; localStorage não funciona para kiosques reais |
+| Bug: display_principal pode escrever layouts | [LIXO] | `PUT /api/v1/layout` chama `_require_context()` sem verificar se é display_principal — TV pode muttar layouts, violando contrato read-only |
+| Configuração por dispositivo (refresh interval, lock, rotate) | [FALTA] | Tabela `g1.tv_device_config` não existe |
+| RLS em g1.display_tokens | [FALTA] | Sem RLS — intentional per 008 mas requer SECURITY DEFINER lookup |
+| RLS em g1.user_layout | [FALTA] | Sem RLS; layouts de dashboard cross-tenant expostos por GUC incorreto |
+
+## Audit Logs
+
+| Módulo | Estado | Detalhe |
+|---|---|---|
+| Escrita de audit events (shared/audit.py) | [OK] | Chamado em praticamente toda mutação do sistema; tabela com RLS + FORCE RLS + append-only |
+| Leitura por platform_admin (`/api/v1/platform/audit`) | [OK] | Filtros: tenant_id, action, actor_id, since |
+| Leitura por tenant:admin (`/api/v1/audit/events`) | [FALTA] | Router não existe. `shared/audit.py` tem `list_audit_events()` mas sem exposição |
+| Role `auditor` tem endpoints dedicados | [FALTA] | Role existe, pode ser convidado, mas não tem acesso a nada exclusivo |
+| Separação por categoria (auth/data/admin/security/system) | [FALTA] | Coluna `category` não existe na tabela; todos os tipos misturados |
+| Filtro por actor_kind, subject_id, category | [FALTA] | Ausente nos endpoints existentes |
+| AuditPage frontend | [PARCIAL] | 367 linhas, filtros por action/subject_type/actor_id/datas. Faltam: separação por categoria, filtros de org/tenant/actor_kind |
+| Índices para performance em audit_event | [FALTA] | Sem índice em (tenant_id, actor_id, occurred_at) e (tenant_id, occurred_at) |
+| Retenção formal por categoria | [FALTA] | `data_retention.py` purga mas sem distinção por categoria |
+
+## Usuários e Administração
+
+| Módulo | Estado | Detalhe |
+|---|---|---|
+| UsersAdminPage — CRUD básico | [OK] | 703 linhas, invite, deactivate, reset password, edição de role/nome |
+| UsersAdminPage — busca/filtro | [FALTA] | Sem busca por nome, email ou role |
+| UsersAdminPage — último login | [FALTA] | Coluna ausente; dados existem em browser_sessions |
+| UsersAdminPage — status 2FA por usuário | [FALTA] | Coluna ausente; informação disponível via KC |
+| UsersAdminPage — gestão de tokens TV | [FALTA] | Backend pronto, UI não existe |
+| GET /api/v1/admin/users/{id} (detalhe individual) | [FALTA] | Apenas listagem existe |
+
+## Platform Admin
+
+| Módulo | Estado | Detalhe |
+|---|---|---|
+| PlatformAdminPage | [OK] | 3830 linhas, interface JL completa |
+| PlatformAdminShell (workspace exclusivo) | [OK] | Implementado (commit 94b7d4f) |
+| G13 Planos + Capabilities + Quotas (Phase 1-3) | [PARCIAL] | Phase 1-2 completas. Phase 3: 8/10 quota keys com enforcement |
+| Planos seed no banco (Starter/Pro/Enterprise) | [FALTA] | Documentados mas sem seed SQL no banco |
+
+## Marketplace e Integrações
+
+| Módulo | Estado | Detalhe |
+|---|---|---|
+| MarketplacePage + backend | [OK] | Migration 074, 12 integrações seed (Slack, Jira, PagerDuty etc), UI admin |
+| tenant_integration (RLS) | [FALTA] | Tabela g1.tenant_integration sem RLS — gap |
+
+## AIOps
+
+| Módulo | Estado | Detalhe |
+|---|---|---|
+| AIOpsPage + worker G12 (Claude API) | [OK] | 860 linhas UI, worker 60s/30min, findings completos |
+| Invariante: AIOps NUNCA cria/resolve alertas | [OK] | Verificado no código e em decisão arquitetural |
+| aiops.anomaly_config e anomaly_false_positive (RLS) | [FALTA] | Sem RLS — gap |
+
+## FinOps e Faturamento
+
+| Módulo | Estado | Detalhe |
+|---|---|---|
+| FinOpsPage + worker G13 (metering) | [OK] | 332 linhas UI, 5 meters implementados |
+| BillingPage | [OK] | 329 linhas, faturas e uso do período |
+| Cobrança online / gateway de pagamento | [FALTA] | Explicitamente excluído do escopo G13 (Record #69) |
+
+## Segurança
+
+| Módulo | Estado | Detalhe |
+|---|---|---|
+| SecurityAuditPage + rules/findings | [OK] | 422 linhas; tabelas sem RLS — gap |
+| Webhooks (HMAC-SHA256, outbound) | [OK] | Migration 056; tabelas sem RLS — gap |
+| API Keys | [OK] | Com RLS (migration 048), SECURITY DEFINER functions |
+| OpenBao para secrets | [OK] | Implementado; auto-unseal com chave AES em arquivo local |
+| g1.legacy_webhook_delivery | [LIXO] | Tabela antiga nunca dropada — dados mortos |
+
+## Portal do Cliente e MSP
+
+| Módulo | Estado | Detalhe |
+|---|---|---|
+| ClientPortalPage (visão cliente final) | [OK] | 368 linhas, read-only: status, alertas, SLA, incidentes |
+| MSPOverviewPage | [OK] | 210 linhas, visão geral clientes |
+| ClientCompaniesPage + MSP wizard | [OK] | 870 linhas; tabelas sem RLS — gap |
+| Fluxo de acesso externo do cliente | [FALTA] | ClientPortalPage existe mas sem fluxo documentado de acesso externo |
+| HelpDeskPage | [OK] | 460 linhas, chamados com SLA |
+
+## Automação e Workflows
+
+| Módulo | Estado | Detalhe |
+|---|---|---|
+| AutomationPage + scripts + runner (G32) | [OK] | 608 linhas UI, tipos: noop/webhook/ssh_command com SSRF guard |
+| Workflows com approval por step | [OK] | Migration 070; tabelas sem RLS — gap |
+| automation_script_version (RLS) | [FALTA] | Sem RLS — gap |
+
+## Knowledge Base e Logs
+
+| Módulo | Estado | Detalhe |
+|---|---|---|
+| KnowledgeBasePage + busca full-text | [OK] | 514 linhas; tabelas kb_* sem RLS — gap |
+| LogsPage + ingestão (batch) | [OK] | 351 linhas, regex search, stats; RLS implementada (055) |
+| APMPage + middleware | [OK] | 377 linhas, p50/p95/p99, top-20 endpoints |
+
+## Status Page Pública
+
+| Módulo | Estado | Detalhe |
+|---|---|---|
+| StatusPublicPage (/status/:slug) | [OK] | 362 linhas, sem auth |
+| StatusPageAdminPage | [OK] | 299 linhas, gestão de componentes públicos |
+
+## UX Geral
+
+| Módulo | Estado | Detalhe |
+|---|---|---|
+| Landing page no Shell.tsx | [LIXO] | Bloco de marketing (linhas 339-546) deve ser substituído por `<Navigate to="/auth/login" />` |
+| Column reorder em tabelas | [FALTA] | Zero nas ~50 páginas de listagem |
+| Busca por texto (22 páginas sem) | [FALTA] | AlertsPage, IncidentsPage, ITSMPage, TeamPage, UsersAdminPage, AlertPoliciesPage, ReportsPage, AutomationPage, BackupPage, FirewallPage, WorkflowsPage, MaintenancePage, SyntheticPage, OncallPage, EscalationPage, NotificationChannelsPage, ChatOpsPage, ClientCompaniesPage, ContractsPage, BillingPage, LogsPage, SLAPage, CorrelationPage |
+| Keycloak theme Argos | [OK] | Volume + 4 páginas FTL |
+| i18n (pt-BR/en) | [OK] | i18next v26, implementado |
+
+## Schema e Migrations
+
+| Módulo | Estado | Detalhe |
+|---|---|---|
+| Numeração duplicada de migrations | [LIXO] | 11 colisões: g1/025 (3 arquivos), g1/033 (2), g1/050 (2), g1/051 (2), alerting/005 (2), monitoring/023 (2), z_integration/017 (2) |
+| alerting/002 sem IF NOT EXISTS | [LIXO] | Falha em banco com história de deploy |
+| g1.contracts vs g1.contract | [LIXO] | Dois nomes quase idênticos com propósitos completamente diferentes |
+| lgpd_deletion_requests em 2 schemas | [LIXO] | Definida em g1/030 E em monitoring/026 — colisão |
+| g1.tenant_settings — smtp_password plaintext | [PARCIAL] | Migration 051 adicionou coluna encriptada mas coluna original persiste |
+| CREATE INDEX sem CONCURRENTLY | [LIXO] | Todas as migrations — bloqueia tabelas em deploy de produção |
+
+---
+
+# 3. LIXO A REMOVER
+
+## A. Código Frontend (deletar)
+
+| Arquivo | Justificativa |
+|---|---|
+| `frontend/src/assets/react.svg` | Resíduo do scaffolding Vite inicial; zero referências |
+| `frontend/src/assets/vite.svg` | Idem |
+| `frontend/src/assets/hero.png` | Idem; nenhum import encontrado |
+| `frontend/src/App.css` | Resíduo do template Vite; não importado |
+| Bloco marketing em `Shell.tsx` linhas 339-546 | Substituir por `<Navigate to="/auth/login" replace />` |
+
+## B. Bug Ativo (lixo funcional)
+
+| Item | Descrição |
+|---|---|
+| `layout.py` — guard de display_principal ausente | `PUT /api/v1/layout` aceita writes de tokens TV; adicionar guard que retorna 403 se `ctx['kind'] == 'display_principal'` |
+| `report_sender.py` — trigger manual nunca executado | Worker só lê `report_schedule`; nunca processa `report_delivery` com `outcome=pending` sem `schedule_id` |
+
+## C. Schema (migrations de limpeza)
+
+| Item | Ação |
+|---|---|
+| `g1.legacy_webhook_delivery` | `DROP TABLE IF EXISTS g1.legacy_webhook_delivery` |
+| Numeração duplicada (11 colisões) | Renomear com sufixos (ex: `025_a_bug_reports.sql`) e atualizar `scripts/migrate.py` para ordenação explícita |
+| `alerting/002` sem `IF NOT EXISTS` | Adicionar `IF NOT EXISTS` nas `CREATE TABLE` de alerting.alert e alerting.alert_transition |
+| `050_alerting_escalation_force_rls.sql` | Remover migration redundante — 005 já aplicou FORCE RLS |
+| `lgpd_deletion_requests` em monitoring/026 | Garantir idempotência com `IF NOT EXISTS` |
+
+## D. Code que Não Deve Ir a Produção
+
+| Item | Ação |
+|---|---|
+| `/dev/outbox-sink` em `api/main.py` | Remover ou envolver em gate mais rígido |
+| `/dev/whatsapp/{phone}/messages` em `bff/main.py` | Idem |
+| `'dev-operator'` como fallback de `principal_id` em audit logs | Corrigir para `'__system__'` com detalhe explicativo |
+
+---
+
+# 4. ROADMAP DE IMPLEMENTAÇÃO — PRIORIZADO
+
+## Fase 1 — Crítico (bloqueando produção real)
+
+### F1-01: Bug display_principal pode escrever layouts [2h]
+Em `api/routers/layout.py`, na função `save_layout`, adicionar:
+```python
+if ctx.get('kind') == 'display_principal':
+    raise HTTPException(403, "Display principals are read-only")
+```
+
+### F1-02: Worker report_sender para processar triggers manuais [4h]
+Adicionar loop secundário que seleciona `g1.report_delivery WHERE outcome='pending' AND (triggered_by='manual' OR schedule_id IS NULL)`. Adicionar coluna `triggered_by TEXT CHECK('schedule','manual')` via nova migration.
+
+### F1-03: Conflito de migration alerting/002 [1h]
+Adicionar `IF NOT EXISTS` nas `CREATE TABLE alerting.alert` e `CREATE TABLE alerting.alert_transition` em `002_g7_policy_lifecycle.sql`.
+
+### F1-04: FORCE RLS em alerting.alert_snooze [30min]
+Migration `alerting/006_fix_snooze_force_rls.sql`: `ALTER TABLE alerting.alert_snooze FORCE ROW LEVEL SECURITY`
+
+### F1-05: RLS em 3 tabelas de relatório [1h]
+Migration `g1/075_report_rls.sql` com `ENABLE + FORCE ROW LEVEL SECURITY` e policy tenant para `report_template`, `report_schedule`, `report_delivery`.
+
+### F1-06: Router `/api/v1/audit/events` para tenant:admin e auditor [1,5 dias]
+Criar `api/routers/audit.py` com GET (filtros: action, actor_id, actor_kind, subject_type, since, until), POST export CSV, GET stats. Adicionar `audit:read` ao vocabulário de permissões em `shared/access.py`.
+
+### F1-07: Remover landing page do Shell.tsx [30min]
+Substituir bloco `if (s.state === 'unauthenticated')` por `return <Navigate to="/auth/login" replace />`.
+
+### F1-08: Deletar arquivos lixo do frontend [15min]
+`git rm frontend/src/assets/react.svg vite.svg hero.png App.css`
+
+---
+
+## Fase 2 — Alta Prioridade (requisitos do cliente)
+
+### F2-01: UI de gestão de tokens TV [8h]
+Seção "Tokens de TV" em `UsersAdminPage.tsx`. Tabela de tokens ativos, modal de criação com copy-to-clipboard do raw token, botão revogar. Backend 100% pronto.
+
+### F2-02: Layout publicado pelo admin para todos os TVs [12h]
+Migration: `view_key='tenant_default'` em `g1.user_layout`. Endpoint `POST /api/v1/admin/tv/layout/publish`. TVModePage: tentar layout do backend primeiro, fallback localStorage.
+
+### F2-03: Alertmanager → alerting.alert [2-3 dias]
+Worker `workers/alertmanager_processor.py`: seleciona `g1.alertmanager_event` não processados, mapeia fingerprint/alert_name/severity → alerting.alert. Adicionar `processed_at` à tabela.
+
+### F2-04: Audit logs — categoria + índices + eventos de auth [2,5 dias]
+Migration `audit/003_category_and_indexes.sql`: coluna `category` GENERATED, colunas `ip_address`/`user_agent`/`session_ref`, índices em `(tenant_id, actor_id, occurred_at DESC)`. BFF: adicionar 6 eventos ausentes de auth.
+
+### F2-05: UsersAdminPage — busca, último login, status 2FA [1,5 dias]
+Busca client-side por nome/email/role. Campo `last_seen_at` via JOIN em browser_sessions. Status 2FA via Keycloak admin API já existente em `shared/keycloak_admin.py`.
+
+### F2-06: Synthetic checker → alerting.alert [1 dia]
+Em `synthetic_checker.py`, ao detectar >= 2 falhas consecutivas, criar alerta formal em `alerting.alert` com `source_kind='synthetic_check'`. Ao recuperar, resolver o alerta.
+
+### F2-07: Busca por texto nas 22 páginas [3 dias]
+Componente `frontend/src/components/ui/SearchInput.tsx` (Tailwind, Lucide Search, `useDeferredValue`). Integrar como filtro client-side. Prioridade: AlertsPage, IncidentsPage, UsersAdminPage, TeamPage, AlertPoliciesPage.
+
+### F2-08: Column reorder em tabelas [1 semana]
+Hook `useColumnOrder(storageKey, defaultColumns)` via `PUT /api/v1/layout` (view_type='column_prefs'). Componente `<DraggableTable>` com `@dnd-kit/sortable`. 13 páginas prioritárias.
+
+### F2-09: Mais tipos de relatório [3-4 dias]
+4 novos tipos como primeira entrega: `inventory_report`, `security_report`, `synthetic_report`, `uptime_report`. Adicionar ao CHECK constraint em g1.report_template via migration.
+
+### F2-10: AuditPage — abas e filtros completos [3-4 dias]
+5 abas (Todos / Autenticação / Admin / Segurança / Sistema). Filtros: actor_kind, category, subject_id. Widget de stats. Requer F1-06 e F2-04.
+
+---
+
+## Fase 3 — Qualidade e Completude
+
+### F3-01: RLS em 40+ tabelas [2 semanas]
+Migration em lote `g1/076_rls_batch.sql` para: `g1.user_layout`, `g1.workflow*`, `g1.tenant_integration`, `g1.oncall_schedule`, `g1.oncall_shift`, `g1.kb_*`, `g1.chatops_workspace`, `g1.firewall_ruleset`, `g1.k8s_*`, `g1.security_rule/finding`, `g1.sql_console_history` (prioridade máxima), `itsm.incident`, `incident_response.action_request`.
+
+### F3-02: Preview de relatório sem envio [1 dia]
+Fatorar geração em função pura separada do envio SMTP. Endpoint `GET /api/v1/reports/templates/{id}/preview`.
+
+### F3-03: PATCH em templates e schedules + retry [1 dia]
+`PATCH /api/v1/reports/templates/{id}`, `PATCH /api/v1/reports/schedules/{id}`, `POST /api/v1/reports/deliveries/{id}/retry`.
+
+### F3-04: g1.tv_device_config + configuração por dispositivo [8h]
+Migration: tabela com refresh_interval_secs, layout_lock, auto_rotate, rotation_interval_secs, label. RLS. Endpoints GET/PATCH config por token.
+
+### F3-05: G13 quota enforcement — 2 keys faltando [4-6h]
+Verificar max_devices e max_agents no finops.py. Implementar verificação de quota no endpoint de criação correspondente.
+
+### F3-06: Planos seed no banco [2h]
+Migration `g1/077_plan_seeds.sql` com INSERT das sugestões em `memory/project_g13_module_map.md`.
+
+### F3-07: Suporte a cron expression em report schedules [2-3 dias]
+Coluna `cron_expression TEXT` e `timezone TEXT` em `g1.report_schedule`. Worker com `croniter`. Frontend: editor de cron com presets.
+
+### F3-08: Renomear g1.contract para g1.service_contract [1 dia]
+Migration: `ALTER TABLE g1.contract RENAME TO service_contract`. Atualizar routers e frontend.
+
+### F3-09: Corrigir numeração de migrations (11 colisões) [1 dia]
+Renomear com sufixos alfabéticos. Atualizar `scripts/migrate.py` para lista explícita ordenada.
+
+### F3-10: Fluxo de acesso externo do cliente final [1-2 dias]
+UI para admin gerar link de acesso para cliente final (magic link ou convite direto).
+
+---
+
+# 5. GAPS CRÍTICOS DE SEGURANÇA
+
+| ID | Severidade | Descrição | Fix |
+|---|---|---|---|
+| SEC-01 | CRÍTICO | Bug ativo: display_principal pode escrever layouts | F1-01 — 2h |
+| SEC-02 | CRÍTICO | 40+ tabelas com tenant_id sem FORCE RLS | F3-01 — 2 semanas |
+| SEC-03 | ALTO | g1.tenant_settings com smtp_password em possível texto plano | Verificar migration 051 |
+| SEC-04 | ALTO | DEV_AUTH_BYPASS scope perigosamente amplo em staging/homologação | CI test explícito |
+| SEC-05 | ALTO | alerting.alert_snooze sem FORCE ROW LEVEL SECURITY | F1-04 — 30min |
+| SEC-06 | ALTO | Logs de autenticação incompletos (login_failed, MFA_failed não gravados) | F2-04 |
+| SEC-07 | ALTO | g1.sql_console_history sem RLS (histórico de queries cross-tenant) | F3-01 priority |
+| SEC-08 | MÉDIO | /alertmanager/*/ingest e /alerting/notifications/callback sem rate limiting | Antes de prod |
+| SEC-09 | MÉDIO | OpenBao auto-unseal com chave AES em arquivo local | Decisão de prod antes do primeiro cliente |
+| SEC-10 | MÉDIO | cred-binding-1 e cred-zbx-prod-1 sem prova de rotação end-to-end | Implementar antes do primeiro cliente |
+
+---
+
+# 6. PRÓXIMOS 3 COMMITS RECOMENDADOS
+
+## Commit #1 — `fix(security): bug display_principal write + RLS snooze + landing page + lixo assets`
+**Arquivos:** `api/routers/layout.py`, `alerting/006_fix_snooze_force_rls.sql`, `frontend/src/Shell.tsx`, `frontend/src/assets/{react,vite}.svg`, `hero.png`, `App.css`
+**Entrega:** SEC-01, SEC-05, requisito "tirar landing page", 4 arquivos lixo. ~4h, zero dependências.
+
+## Commit #2 — `fix(reports): trigger manual + RLS relatório + router de audit`
+**Arquivos:** `workers/report_sender.py`, `g1/075_report_rls.sql`, `api/routers/audit.py` (novo), `api/main.py`, `shared/access.py`
+**Entrega:** F1-02, F1-05, F1-06, role `auditor` tem endpoints funcionais. ~2 dias, zero dependências.
+
+## Commit #3 — `feat(tv): UI tokens TV + fix migration alerting/002`
+**Arquivos:** `frontend/src/pages/UsersAdminPage.tsx`, `sql/alerting/002_g7_policy_lifecycle.sql`, `g1/076_tv_device_config.sql`, `api/routers/user_admin.py`
+**Entrega:** F2-01, F1-03, F3-04 parcial. ~1,5 dias. Depende apenas de Commit #1.
+
+---
+
+**Why:** Decisões arquiteturais, estado epistêmico e exceções intencionais → `memory/project_architecture_decisions.md`
+**How to apply:** Este documento é a fonte de verdade para o roadmap. Usar taxonomia [OK]/[PARCIAL]/[FALTA]/[LIXO] em todo audit, issue ou PR.

@@ -38,7 +38,7 @@ Regra: prefiro um mapa que exponha 10 pendências reais a um mapa aparentemente 
 
 - **Mapa do sistema**: `docs/SYSTEM_MAP.md` — estado verificado por scan de código
 - **Decisões arquiteturais**: `memory/project_architecture_decisions.md`
-- **Audit 2026-11-23**: `memory/project_audit_completo.md`
+- **Audit 2026-12-08**: `memory/project_audit_completo.md` — 12 agentes, 1.1M tokens, mapa 100%
 - **Deploy produção**: `memory/project_prod_deploy_runbook.md`
 - **Identidade visual**: `memory/project_brand_identity.md`
 

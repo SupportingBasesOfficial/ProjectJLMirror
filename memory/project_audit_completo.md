@@ -57,10 +57,10 @@ O sistema Argos/JLMirror tem infraestrutura sólida e profunda: 45 routers de AP
 | K8s (clusters, recursos, sync) | [OK] | Migration 061; sem RLS — gap |
 | Config Drift | [OK] | Baselines CRUD, scan, acknowledge/resolve, migration 032 |
 | Synthetic checks (HTTP health) | [PARCIAL] | Worker implementado. Falta: integração com `alerting.alert` — falhas vão por e-mail direto, invisíveis no dashboard de alertas |
-| Assets (hardware/software/licenças) | [OK] | Migration 068; sem RLS — gap |
-| Patches (scan, aprovação, jobs) | [OK] | Migration 067; sem RLS — gap |
+| Assets (hardware/software/licenças) | [OK] | Migration 068 + 085_rls: ENABLE+FORCE RLS em g1.asset — commit 1590e1a |
+| Patches (scan, aprovação, jobs) | [OK] | Migration 067 + 085_rls: ENABLE+FORCE RLS em patch_scan, patch, patch_job — commit 1590e1a |
 | Capacity (métricas, threshold, forecast) | [OK] | Migration 058, hypertable, forecast linear 30d |
-| Backup (jobs, snapshots SHA256) | [OK] | Migration 059; sem RLS — gap |
+| Backup (jobs, snapshots SHA256) | [OK] | Migration 059 + 085_rls: ENABLE+FORCE RLS em backup_job, backup_snapshot — commit 1590e1a |
 | Firewall (rulesets, deploy SSH) | [OK] | Migration 060, versionamento; sem RLS — gap |
 
 ## Sistema de Alertas

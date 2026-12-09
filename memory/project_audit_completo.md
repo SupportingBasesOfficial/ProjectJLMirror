@@ -383,8 +383,8 @@ sql/g1/080_plan_seed.sql: starter, professional, enterprise com todas as quota_k
 ### F3-07: Suporte a cron expression em report schedules ✅ IMPLEMENTADO (pré-existente)
 081_report_schedule_cron.sql: cron_expression + timezone adicionados. report_sender.py: croniter integrado, cálculo next_run via croniter(cron_expression, now_local).
 
-### F3-08: Renomear g1.contract para g1.service_contract
-Tabela ainda é g1.contracts (plural). contracts.py usa g1.contract_hour_entry e g1.contract_closure. Renomeação pendente — impacto: 1 router, 2 tabelas dependentes, frontend.
+### F3-08: Renomear g1.contract para g1.service_contract ✅ IMPLEMENTADO (commit 08ea93f, 2026-12-09)
+Migration 082_rename_contract_to_service_contract.sql existia. contracts.py tinha 4 bugs pós-renomeação corrigidos: espaços faltantes em UPDATE/DELETE e tabelas filhas com nomes errados.
 
 ### F3-09: Colisões de migration ✅ NÃO É PROBLEMA
 migrate.py usa rglob ordenando por subdir+prefix — 001 em g1/ e 001 em alerting/ são processados por pasta separada. Sem conflito real.

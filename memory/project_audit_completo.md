@@ -86,8 +86,8 @@ O sistema Argos/JLMirror tem infraestrutura sólida e profunda: 45 routers de AP
 | IncidentsPage (gestão + comentários + timeline) | [OK] | 448 linhas; falta busca por texto |
 | ITSMPage (RFC, aprovação, workflows) | [OK] | 682 linhas; falta busca por texto |
 | IncidentResponsePage (políticas G11) | [OK] | 685 linhas |
-| itsm.incident (RLS) | [FALTA] | Sem RLS — isolamento apenas por filtros em código |
-| incident_response.action_request (RLS) | [FALTA] | Sem RLS |
+| itsm.incident (RLS) | [OK] | ENABLE+FORCE RLS em itsm.incident, incident_transition, incident_assignment, incident_comment — sql/z_integration/005_g10_itsm.sql |
+| incident_response.action_request (RLS) | [OK] | Verificado em sessão anterior — z_integration/021_incident_response_rls.sql |
 | Workflows com approval por step | [OK] | Migration 070, clone entre tenants |
 
 ## Notificações e Escalação
@@ -106,9 +106,9 @@ O sistema Argos/JLMirror tem infraestrutura sólida e profunda: 45 routers de AP
 | Módulo | Estado | Detalhe |
 |---|---|---|
 | SLAPage (agreements + breach tracking) | [OK] | 367 linhas, tabelas com RLS |
-| ReportsPage (templates + schedules + history) | [PARCIAL] | UI 590 linhas, worker G33 implementado. Bug crítico: trigger manual não é processado (inserido como pending mas worker não lê pending sem schedule_id) |
+| ReportsPage (templates + schedules + history) | [OK] | UI 590 linhas, worker G33 implementado. Second pass lê pending manuais (linhas 508-577 de report_sender.py) — pré-existente |
 | Tipos de relatório | [PARCIAL] | Apenas 3: alert_summary, sla_summary, incident_summary. Faltam: uptime, inventory, security, capacity, patch, synthetic, audit_summary |
-| RLS em report_template/schedule/delivery | [FALTA] | 3 tabelas sem RLS — gap de segurança |
+| RLS em report_template/schedule/delivery | [OK] | ENABLE+FORCE RLS em sql/g1/076_report_rls.sql — pré-existente |
 | Armazenamento do conteúdo gerado | [FALTA] | report_delivery não tem campo de output; relatório enviado por e-mail e descartado |
 | PATCH em templates/schedules | [FALTA] | Não existe endpoint de update; requer delete+recreate |
 | Preview de relatório sem envio | [FALTA] | Não existe endpoint de preview |
@@ -126,10 +126,10 @@ O sistema Argos/JLMirror tem infraestrutura sólida e profunda: 45 routers de AP
 | Token TV (display_principal) — backend | [OK] | API completa: criar, listar, revogar (tenant:admin e platform_admin) |
 | Token TV — UI de gestão | [FALTA] | Nenhuma tela para criar/listar/revogar tokens display_principal. Backend 100% pronto; frontend 0% |
 | Layout publicado pelo admin para todos os TVs | [FALTA] | Não existe mecanismo de layout-template compartilhado. Cada display_principal tem layout próprio via user_layout; localStorage não funciona para kiosques reais |
-| Bug: display_principal pode escrever layouts | [LIXO] | `PUT /api/v1/layout` chama `_require_context()` sem verificar se é display_principal — TV pode muttar layouts, violando contrato read-only |
+| Bug: display_principal pode escrever layouts | [OK] | `PUT /api/v1/layout` bloqueia display_principal com 403 (linha 95-96 de layout.py) — pré-existente |
 | Configuração por dispositivo (refresh interval, lock, rotate) | [FALTA] | Tabela `g1.tv_device_config` não existe |
 | RLS em g1.display_tokens | [FALTA] | Sem RLS — intentional per 008 mas requer SECURITY DEFINER lookup |
-| RLS em g1.user_layout | [FALTA] | Sem RLS; layouts de dashboard cross-tenant expostos por GUC incorreto |
+| RLS em g1.user_layout | [OK] | ENABLE+FORCE RLS em sql/g1/079_rls_batch.sql — pré-existente |
 
 ## Audit Logs
 
@@ -137,8 +137,8 @@ O sistema Argos/JLMirror tem infraestrutura sólida e profunda: 45 routers de AP
 |---|---|---|
 | Escrita de audit events (shared/audit.py) | [OK] | Chamado em praticamente toda mutação do sistema; tabela com RLS + FORCE RLS + append-only |
 | Leitura por platform_admin (`/api/v1/platform/audit`) | [OK] | Filtros: tenant_id, action, actor_id, since |
-| Leitura por tenant:admin (`/api/v1/audit/events`) | [FALTA] | Router não existe. `shared/audit.py` tem `list_audit_events()` mas sem exposição |
-| Role `auditor` tem endpoints dedicados | [FALTA] | Role existe, pode ser convidado, mas não tem acesso a nada exclusivo |
+| Leitura por tenant:admin (`/api/v1/audit/events`) | [OK] | `api/routers/audit.py` expõe GET events, stats, export com auth. Pré-existente. |
+| Role `auditor` tem endpoints dedicados | [OK] | auditor tem `audit:read` em access.py; `/api/v1/audit/events` requer `audit:read` |
 | Separação por categoria (auth/data/admin/security/system) | [FALTA] | Coluna `category` não existe na tabela; todos os tipos misturados |
 | Filtro por actor_kind, subject_id, category | [FALTA] | Ausente nos endpoints existentes |
 | AuditPage frontend | [PARCIAL] | 367 linhas, filtros por action/subject_type/actor_id/datas. Faltam: separação por categoria, filtros de org/tenant/actor_kind |
@@ -170,7 +170,7 @@ O sistema Argos/JLMirror tem infraestrutura sólida e profunda: 45 routers de AP
 | Módulo | Estado | Detalhe |
 |---|---|---|
 | MarketplacePage + backend | [OK] | Migration 074, 12 integrações seed (Slack, Jira, PagerDuty etc), UI admin |
-| tenant_integration (RLS) | [FALTA] | Tabela g1.tenant_integration sem RLS — gap |
+| tenant_integration (RLS) | [OK] | ENABLE+FORCE RLS em sql/g1/079_rls_batch.sql — pré-existente |
 
 ## AIOps
 

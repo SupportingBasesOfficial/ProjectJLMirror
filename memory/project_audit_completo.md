@@ -350,8 +350,8 @@ Em `synthetic_checker.py`, ao detectar >= 2 falhas consecutivas, criar alerta fo
 ### F2-07: Busca por texto nas 22 páginas [3 dias]
 Componente `frontend/src/components/ui/SearchInput.tsx` (Tailwind, Lucide Search, `useDeferredValue`). Integrar como filtro client-side. Prioridade: AlertsPage, IncidentsPage, UsersAdminPage, TeamPage, AlertPoliciesPage.
 
-### F2-08: Column reorder em tabelas [1 semana]
-Hook `useColumnOrder(storageKey, defaultColumns)` via `PUT /api/v1/layout` (view_type='column_prefs'). Componente `<DraggableTable>` com `@dnd-kit/sortable`. 13 páginas prioritárias.
+### F2-08: Column reorder em tabelas ✅ IMPLEMENTADO (commit 81f31f7, 2026-12-09)
+Hook `useColumnOrder<T>(defaults, storageKey)` com localStorage. Componente `DraggableTh` com HTML5 DnD nativo (GripVertical hover-reveal). Integrado em AlertsPage (5 colunas), EscalationPage (4 colunas), AutomationPage/scripts (4 colunas). Ordem persiste isolada por tenant.
 
 ### F2-09: Mais tipos de relatório ✅ IMPLEMENTADO (commit dadd5a2, 2026-12-09)
 Migration 084 expand CHECK constraint. Backend: `_VALID_TYPES` +7, `_REPORT_QUERIES` +4, 4 coletores no worker, rendering no `_build_email`.

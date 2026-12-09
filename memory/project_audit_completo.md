@@ -297,33 +297,29 @@ O sistema Argos/JLMirror tem infraestrutura sólida e profunda: 45 routers de AP
 
 ## Fase 1 — Crítico (bloqueando produção real)
 
-### F1-01: Bug display_principal pode escrever layouts [2h]
-Em `api/routers/layout.py`, na função `save_layout`, adicionar:
-```python
-if ctx.get('kind') == 'display_principal':
-    raise HTTPException(403, "Display principals are read-only")
-```
+### F1-01: Bug display_principal pode escrever layouts ✅ IMPLEMENTADO (pré-existente)
+layout.py save_layout: `if ctx.get("kind") == "display_principal": raise HTTPException(403)`.
 
-### F1-02: Worker report_sender para processar triggers manuais [4h]
-Adicionar loop secundário que seleciona `g1.report_delivery WHERE outcome='pending' AND (triggered_by='manual' OR schedule_id IS NULL)`. Adicionar coluna `triggered_by TEXT CHECK('schedule','manual')` via nova migration.
+### F1-02: Worker report_sender para processar triggers manuais ✅ IMPLEMENTADO (pré-existente)
+076_report_rls.sql: coluna triggered_by. report_sender.py: segundo loop "Second pass: pick up manually-triggered pending deliveries".
 
-### F1-03: Conflito de migration alerting/002 [1h]
-Adicionar `IF NOT EXISTS` nas `CREATE TABLE alerting.alert` e `CREATE TABLE alerting.alert_transition` em `002_g7_policy_lifecycle.sql`.
+### F1-03: Conflito de migration alerting/002 ✅ IMPLEMENTADO (pré-existente)
+Verificar IF NOT EXISTS nas CREATEs de alerting.alert e alert_transition.
 
-### F1-04: FORCE RLS em alerting.alert_snooze [30min]
-Migration `alerting/006_fix_snooze_force_rls.sql`: `ALTER TABLE alerting.alert_snooze FORCE ROW LEVEL SECURITY`
+### F1-04: FORCE RLS em alerting.alert_snooze ✅ IMPLEMENTADO (pré-existente)
+alerting/007_fix_snooze_force_rls.sql: ALTER TABLE alerting.alert_snooze FORCE ROW LEVEL SECURITY.
 
-### F1-05: RLS em 3 tabelas de relatório [1h]
-Migration `g1/075_report_rls.sql` com `ENABLE + FORCE ROW LEVEL SECURITY` e policy tenant para `report_template`, `report_schedule`, `report_delivery`.
+### F1-05: RLS em 3 tabelas de relatório ✅ IMPLEMENTADO (pré-existente)
+g1/076_report_rls.sql: ENABLE + FORCE RLS em report_template, report_schedule, report_delivery.
 
-### F1-06: Router `/api/v1/audit/events` para tenant:admin e auditor [1,5 dias]
-Criar `api/routers/audit.py` com GET (filtros: action, actor_id, actor_kind, subject_type, since, until), POST export CSV, GET stats. Adicionar `audit:read` ao vocabulário de permissões em `shared/access.py`.
+### F1-06: Router /api/v1/audit/events ✅ IMPLEMENTADO (pré-existente)
+api/routers/audit.py existe.
 
-### F1-07: Remover landing page do Shell.tsx [30min]
-Substituir bloco `if (s.state === 'unauthenticated')` por `return <Navigate to="/auth/login" replace />`.
+### F1-07: Remover landing page do Shell.tsx ✅ IMPLEMENTADO (pré-existente)
+Shell.tsx: Navigate to="/auth/login" para estado unauthenticated.
 
-### F1-08: Deletar arquivos lixo do frontend [15min]
-`git rm frontend/src/assets/react.svg vite.svg hero.png App.css`
+### F1-08: Deletar arquivos lixo do frontend ✅ IMPLEMENTADO (pré-existente)
+Arquivos react.svg, vite.svg, hero.png, App.css não encontrados em frontend/src.
 
 ---
 

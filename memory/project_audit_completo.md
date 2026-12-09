@@ -30,8 +30,8 @@ O sistema Argos/JLMirror tem infraestrutura sólida e profunda: 45 routers de AP
 | Dev bypass (`/auth/dev-login`) | [OK] | Guard correto — `is_development AND DEV_AUTH_BYPASS` |
 | TV/kiosk auth (`/auth/tv`) | [OK] | Troca display token por sessão restrita, kiosk kind |
 | MFA/TOTP (AccountSecurityPage) | [OK] | QR code, validação, recovery codes |
-| Gravação de auth events em audit | [PARCIAL] | `session.login` e `session.logout` gravados. Faltam: `session.login_failed`, `session.mfa_failed`, `session.mfa_success`, `session.expired`, `dev_login.used`, `session.tv_auth_failed` |
-| IP/user-agent em auth events | [FALTA] | Nenhum dos eventos de autenticação captura `ip_address` ou `user_agent` |
+| Gravação de auth events em audit | [PARCIAL] | `auth.login`, `auth.login_failed` gravados com ip+ua. Faltam: `session.mfa_failed`, `session.mfa_success`, `session.expired`, `dev_login.used`, `session.tv_auth_failed` |
+| IP/user-agent em auth events | [OK] | `auth.login` e `auth.login_failed` capturam ip_address e user_agent — commit 68f53ee |
 
 ## Identidade e RBAC
 
@@ -69,7 +69,7 @@ O sistema Argos/JLMirror tem infraestrutura sólida e profunda: 45 routers de AP
 |---|---|---|
 | Alert policies com versionamento | [OK] | alerting.alert_policy + alert_policy_version, imutável |
 | Pipeline Zabbix → alerting.alert | [OK] | problem_state worker → alerting_eval.evaluate_problem_policies() — única origem de criação de alertas |
-| Alertmanager webhook (ingestão G34) | [PARCIAL] | `g1.alertmanager_event` armazena eventos. Falta: worker que converta `alertmanager_event` → `alerting.alert`. Eventos do Alertmanager NÃO aparecem no dashboard de alertas |
+| Alertmanager webhook (ingestão G34) | [OK] | `alertmanager_processor.py` converte `alertmanager_event` → `alerting.alert` (pré-existente, F2-03) |
 | ACK, snooze/unsnooze (G21) | [OK] | Implementado com role dedicada |
 | AlertsPage (frontend) | [PARCIAL] | Filtros de lifecycle e severidade. Falta: busca por texto, filtro por resource_id/policy_id |
 | AlertDetail sub-view | [OK] | 492 linhas, histórico de transições, ack_history |
@@ -77,7 +77,7 @@ O sistema Argos/JLMirror tem infraestrutura sólida e profunda: 45 routers de AP
 | `alerting.alert_snooze` FORCE RLS | [PARCIAL] | ENABLE RLS existe (migration 003), FORCE RLS ausente — owner bypass |
 | Conflito migration alerting/002 | [LIXO] | `002` cria `alerting.alert` e `alerting.alert_transition` sem `IF NOT EXISTS` que `001` já criou — falha em produção |
 | FORCE RLS triplicado (escalation) | [LIXO] | Migrations 004+005+050 repetem ENABLE+FORCE RLS em escalation_policy/step/alert_escalation — 050 é redundante |
-| Synthetic → alerting.alert integração | [FALTA] | `synthetic_checker.py` envia e-mail direto, sem criar alerta formal |
+| Synthetic → alerting.alert integração | [OK] | `synthetic_checker.py` tem `_open_alert()` / `_resolve_alert()` que criam alertas formais (pré-existente, F2-06) |
 
 ## Incidentes e ITSM
 

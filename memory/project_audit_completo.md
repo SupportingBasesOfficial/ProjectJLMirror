@@ -357,8 +357,10 @@ Hook `useColumnOrder(storageKey, defaultColumns)` via `PUT /api/v1/layout` (view
 Migration 084 expand CHECK constraint. Backend: `_VALID_TYPES` +7, `_REPORT_QUERIES` +4, 4 coletores no worker, rendering no `_build_email`.
 Tipos: `inventory_report`, `security_report`, `synthetic_report`, `uptime_report`.
 
-### F2-10: AuditPage — abas e filtros completos [3-4 dias]
-5 abas (Todos / Autenticação / Admin / Segurança / Sistema). Filtros: actor_kind, category, subject_id. Widget de stats. Requer F1-06 e F2-04.
+### F2-10: AuditPage — abas e filtros completos ✅ IMPLEMENTADO (commit 4b44c84, 2026-12-09)
+5 abas (Todos/Auth/Admin/Segurança/Sistema) por actor_kind preset. Stats widget mensal clicável.
+Filtros: actor_kind, subject_id (debounced), ator, action, subject_type, datas. Limpar filtros.
+Backend: actor_kind adicionado ao _build_audit_clauses em observability.py.
 
 ---
 

@@ -341,8 +341,8 @@ Worker `workers/alertmanager_processor.py`: seleciona `g1.alertmanager_event` n�
 ### F2-04: Audit logs — categoria + índices + eventos de auth [2,5 dias]
 Migration `audit/003_category_and_indexes.sql`: coluna `category` GENERATED, colunas `ip_address`/`user_agent`/`session_ref`, índices em `(tenant_id, actor_id, occurred_at DESC)`. BFF: adicionar 6 eventos ausentes de auth.
 
-### F2-05: UsersAdminPage — busca, último login, status 2FA [1,5 dias]
-Busca client-side por nome/email/role. Campo `last_seen_at` via JOIN em browser_sessions. Status 2FA via Keycloak admin API já existente em `shared/keycloak_admin.py`.
+### F2-05: UsersAdminPage — busca, último login, status 2FA ✅ IMPLEMENTADO (2026-12-09)
+Busca client-side (nome/email) já existia na UI. `last_login` via JOIN em browser_sessions já retornava do backend. MFA: adicionado `get_mfa_status_bulk()` em `shared/keycloak_admin.py` (Keycloak credentials endpoint, asyncio.gather, non-fatal). `list_users` agora enriquece mfa_enabled para todos os usuários em paralelo.
 
 ### F2-06: Synthetic checker → alerting.alert [1 dia]
 Em `synthetic_checker.py`, ao detectar >= 2 falhas consecutivas, criar alerta formal em `alerting.alert` com `source_kind='synthetic_check'`. Ao recuperar, resolver o alerta.

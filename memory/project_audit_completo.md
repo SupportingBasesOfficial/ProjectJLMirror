@@ -398,14 +398,14 @@ client_portal.py: POST /portal-invites (admin cria invite), POST /portal/redeem 
 
 | ID | Severidade | Descrição | Fix |
 |---|---|---|---|
-| SEC-01 | CRÍTICO | Bug ativo: display_principal pode escrever layouts | F1-01 — 2h |
-| SEC-02 | CRÍTICO | 40+ tabelas com tenant_id sem FORCE RLS | F3-01 — 2 semanas |
-| SEC-03 | ALTO | g1.tenant_settings com smtp_password em possível texto plano | Verificar migration 051 |
-| SEC-04 | ALTO | DEV_AUTH_BYPASS scope perigosamente amplo em staging/homologação | CI test explícito |
-| SEC-05 | ALTO | alerting.alert_snooze sem FORCE ROW LEVEL SECURITY | F1-04 — 30min |
-| SEC-06 | ALTO | Logs de autenticação incompletos (login_failed, MFA_failed não gravados) | F2-04 |
-| SEC-07 | ALTO | g1.sql_console_history sem RLS (histórico de queries cross-tenant) | F3-01 priority |
-| SEC-08 | MÉDIO | /alertmanager/*/ingest e /alerting/notifications/callback sem rate limiting | Antes de prod |
+| SEC-01 | CRÍTICO | Bug ativo: display_principal pode escrever layouts | ✅ F1-01 |
+| SEC-02 | CRÍTICO | 40+ tabelas com tenant_id sem FORCE RLS | ✅ F3-01 |
+| SEC-03 | ALTO | g1.tenant_settings com smtp_password em possível texto plano | ✅ smtp_crypto.py Fernet AES-128 |
+| SEC-04 | ALTO | DEV_AUTH_BYPASS scope perigosamente amplo em staging/homologação | CI test explícito — pendente |
+| SEC-05 | ALTO | alerting.alert_snooze sem FORCE ROW LEVEL SECURITY | ✅ F1-04 |
+| SEC-06 | ALTO | Logs de autenticação incompletos (login_failed, MFA_failed não gravados) | ✅ F2-04 |
+| SEC-07 | ALTO | g1.sql_console_history sem RLS (histórico de queries cross-tenant) | ✅ F3-01 |
+| SEC-08 | MÉDIO | /alertmanager/*/ingest e /alerting/notifications/callback sem rate limiting | ✅ commit 6e12a77 (120 rpm/IP) |
 | SEC-09 | MÉDIO | OpenBao auto-unseal com chave AES em arquivo local | Decisão de prod antes do primeiro cliente |
 | SEC-10 | MÉDIO | cred-binding-1 e cred-zbx-prod-1 sem prova de rotação end-to-end | Implementar antes do primeiro cliente |
 

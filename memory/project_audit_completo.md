@@ -329,23 +329,23 @@ Substituir bloco `if (s.state === 'unauthenticated')` por `return <Navigate to="
 
 ## Fase 2 — Alta Prioridade (requisitos do cliente)
 
-### F2-01: UI de gestão de tokens TV [8h]
-Seção "Tokens de TV" em `UsersAdminPage.tsx`. Tabela de tokens ativos, modal de criação com copy-to-clipboard do raw token, botão revogar. Backend 100% pronto.
+### F2-01: UI de gestão de tokens TV ✅ IMPLEMENTADO (pré-existente)
+TvTokensSection em UsersAdminPage.tsx: tabela de tokens, TvTokenNewModal com copy-to-clipboard, retire, TvDeviceConfigPanel expansível. Backend e UI completos.
 
-### F2-02: Layout publicado pelo admin para todos os TVs [12h]
-Migration: `view_key='tenant_default'` em `g1.user_layout`. Endpoint `POST /api/v1/admin/tv/layout/publish`. TVModePage: tentar layout do backend primeiro, fallback localStorage.
+### F2-02: Layout publicado pelo admin para todos os TVs ✅ IMPLEMENTADO (pré-existente)
+NOCDashboard.tsx handleSaveTemplate() → POST /api/v1/layout/default?view_type=tv_mode. layout.py: publish_default_layout() com tenant:admin check, upsert view_key='tenant_default'. TVModePage.tsx: GET /api/v1/layout/default com fallback localStorage.
 
-### F2-03: Alertmanager → alerting.alert [2-3 dias]
-Worker `workers/alertmanager_processor.py`: seleciona `g1.alertmanager_event` não processados, mapeia fingerprint/alert_name/severity → alerting.alert. Adicionar `processed_at` à tabela.
+### F2-03: Alertmanager → alerting.alert ✅ IMPLEMENTADO (pré-existente)
+workers/alertmanager_processor.py completo: fingerprint→alert_id, INSERT alerting.alert + alert_transition, processed_at. Migration 008_alertmanager_processor.sql aplicada.
 
-### F2-04: Audit logs — categoria + índices + eventos de auth [2,5 dias]
-Migration `audit/003_category_and_indexes.sql`: coluna `category` GENERATED, colunas `ip_address`/`user_agent`/`session_ref`, índices em `(tenant_id, actor_id, occurred_at DESC)`. BFF: adicionar 6 eventos ausentes de auth.
+### F2-04: Audit logs — categoria + índices + eventos de auth ✅ IMPLEMENTADO (commit 243e14c, 2026-12-09)
+Migration 078_audit_category_indexes.sql: category GENERATED, ip_address/user_agent/session_ref, 2 índices. 4 eventos auth: auth.session_revoked, auth.mfa_enabled, auth.mfa_disabled, auth.mfa_recovery_codes_generated (account_security.py). 2 eventos BFF sem tenant_id não implementáveis com FORCE RLS.
 
 ### F2-05: UsersAdminPage — busca, último login, status 2FA ✅ IMPLEMENTADO (2026-12-09)
 Busca client-side (nome/email) já existia na UI. `last_login` via JOIN em browser_sessions já retornava do backend. MFA: adicionado `get_mfa_status_bulk()` em `shared/keycloak_admin.py` (Keycloak credentials endpoint, asyncio.gather, non-fatal). `list_users` agora enriquece mfa_enabled para todos os usuários em paralelo.
 
-### F2-06: Synthetic checker → alerting.alert [1 dia]
-Em `synthetic_checker.py`, ao detectar >= 2 falhas consecutivas, criar alerta formal em `alerting.alert` com `source_kind='synthetic_check'`. Ao recuperar, resolver o alerta.
+### F2-06: Synthetic checker → alerting.alert ✅ IMPLEMENTADO (pré-existente)
+_open_alert() e _resolve_alert() em synthetic_checker.py. ON CONFLICT DO NOTHING no INSERT. alert_id gravado em monitoring.synthetic_check.
 
 ### F2-07: Busca por texto nas 22 páginas [3 dias]
 Componente `frontend/src/components/ui/SearchInput.tsx` (Tailwind, Lucide Search, `useDeferredValue`). Integrar como filtro client-side. Prioridade: AlertsPage, IncidentsPage, UsersAdminPage, TeamPage, AlertPoliciesPage.

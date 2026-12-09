@@ -54,14 +54,14 @@ O sistema Argos/JLMirror tem infraestrutura sólida e profunda: 45 routers de AP
 | InventoryPage + DeviceDetail | [OK] | 248+1769 linhas, gráficos de série temporal, histórico de alertas |
 | InfraPage (servidores/redes) | [OK] | 509 linhas |
 | Discovery (SNMP/ping) | [OK] | Sessões de scan, bulk upsert, migration 063 |
-| K8s (clusters, recursos, sync) | [OK] | Migration 061; sem RLS — gap |
+| K8s (clusters, recursos, sync) | [OK] | Migration 061; k8s_cluster/resource/sync_log com ENABLE+FORCE RLS — 079_rls_batch |
 | Config Drift | [OK] | Baselines CRUD, scan, acknowledge/resolve, migration 032 |
 | Synthetic checks (HTTP health) | [OK] | Worker + `_open_alert()`/`_resolve_alert()` integram com `alerting.alert` — scan 2026-12-09 confirma F2-06 pré-existente |
 | Assets (hardware/software/licenças) | [OK] | Migration 068 + 085_rls: ENABLE+FORCE RLS em g1.asset — commit 1590e1a |
 | Patches (scan, aprovação, jobs) | [OK] | Migration 067 + 085_rls: ENABLE+FORCE RLS em patch_scan, patch, patch_job — commit 1590e1a |
-| Capacity (métricas, threshold, forecast) | [OK] | Migration 058, hypertable, forecast linear 30d |
+| Capacity (métricas, threshold, forecast) | [OK] | Migration 058; capacity_metric tem RLS (048 wave). capacity_threshold: ENABLE+FORCE RLS — 086_rls_remaining_tables (commit b2da2be) |
 | Backup (jobs, snapshots SHA256) | [OK] | Migration 059 + 085_rls: ENABLE+FORCE RLS em backup_job, backup_snapshot — commit 1590e1a |
-| Firewall (rulesets, deploy SSH) | [OK] | Migration 060, versionamento; sem RLS — gap |
+| Firewall (rulesets, deploy SSH) | [OK] | Migration 060, versionamento; firewall_ruleset/rule/rule_version/deployment com ENABLE+FORCE RLS — 079_rls_batch |
 
 ## Sistema de Alertas
 
@@ -88,6 +88,12 @@ O sistema Argos/JLMirror tem infraestrutura sólida e profunda: 45 routers de AP
 | IncidentResponsePage (políticas G11) | [OK] | 685 linhas |
 | itsm.incident (RLS) | [OK] | ENABLE+FORCE RLS em itsm.incident, incident_transition, incident_assignment, incident_comment — sql/z_integration/005_g10_itsm.sql |
 | incident_response.action_request (RLS) | [OK] | Verificado em sessão anterior — z_integration/021_incident_response_rls.sql |
+| incident_response.policy/app_error_event/dedupe_entry (RLS) | [OK] | ENABLE+FORCE RLS em 022_rls_cross_schema.sql — commit b2da2be |
+| g1 ITSM: change_request/approval/task (RLS) | [OK] | ENABLE+FORCE RLS em 086_rls_remaining_tables.sql — commit b2da2be |
+| g1 contratos/discovery/webhooks/portal/quota/aiops (RLS) | [OK] | 20+ tabelas cobradas em 086_rls_remaining_tables + 004_rls_anomaly_prediction — commit b2da2be |
+| human_operations.* (RLS) | [OK] | 6 tabelas com ENABLE+FORCE RLS em 022_rls_cross_schema.sql — commit b2da2be |
+| monitoring.maintenance_window FORCE RLS | [OK] | 033_rls_maintenance_window_force.sql — commit b2da2be |
+| notification.provider_ref_binding + destination_config FORCE RLS | [OK] | 022_rls_cross_schema.sql — commit b2da2be |
 | Workflows com approval por step | [OK] | Migration 070, clone entre tenants |
 
 ## Notificações e Escalação
@@ -97,8 +103,8 @@ O sistema Argos/JLMirror tem infraestrutura sólida e profunda: 45 routers de AP
 | Notification dispatch (G9) email/Slack/WhatsApp | [OK] | Worker, outbox, evidence, respeita G20/G21 |
 | NotificationChannelsPage | [OK] | 517 linhas, testes de canal |
 | EscalationPage (G23) | [OK] | 639 linhas, políticas com FORCE RLS |
-| OncallPage + shifts | [OK] | 534 linhas; tabelas sem RLS — gap |
-| ChatOps (Slack/Teams workspaces) | [OK] | Migration 066; tabela sem RLS — gap |
+| OncallPage + shifts | [OK] | 534 linhas; oncall_schedule + oncall_shift com ENABLE+FORCE RLS — 079_rls_batch |
+| ChatOps (Slack/Teams workspaces) | [OK] | Migration 066; chatops_workspace/channel_binding/outbound_message/command_log com ENABLE+FORCE RLS — 079_rls_batch |
 | Push notifications (VAPID) | [OK] | sw.js, subscription, tabela push_subscription |
 
 ## SLA e Relatórios
@@ -178,7 +184,7 @@ O sistema Argos/JLMirror tem infraestrutura sólida e profunda: 45 routers de AP
 |---|---|---|
 | AIOpsPage + worker G12 (Claude API) | [OK] | 860 linhas UI, worker 60s/30min, findings completos |
 | Invariante: AIOps NUNCA cria/resolve alertas | [OK] | Verificado no código e em decisão arquitetural |
-| aiops.anomaly_config e anomaly_false_positive (RLS) | [OK] | Migration `086_rls_aiops_automation.sql` aplica ENABLE+FORCE RLS — 2026-12-09 |
+| aiops.anomaly_config e anomaly_false_positive (RLS) | [OK] | Migration `004_rls_anomaly_prediction.sql` aplica ENABLE+FORCE RLS em anomaly_config, anomaly_false_positive, prediction_outcome — commit b2da2be |
 
 ## FinOps e Faturamento
 
@@ -192,8 +198,8 @@ O sistema Argos/JLMirror tem infraestrutura sólida e profunda: 45 routers de AP
 
 | Módulo | Estado | Detalhe |
 |---|---|---|
-| SecurityAuditPage + rules/findings | [OK] | 422 linhas; tabelas sem RLS — gap |
-| Webhooks (HMAC-SHA256, outbound) | [OK] | Migration 056; tabelas sem RLS — gap |
+| SecurityAuditPage + rules/findings | [OK] | 422 linhas; tabelas com RLS (079_rls_batch) |
+| Webhooks (HMAC-SHA256, outbound) | [OK] | Migration 056; webhook_endpoint + webhook_delivery com ENABLE+FORCE RLS — 086_rls_remaining_tables (commit b2da2be) |
 | API Keys | [OK] | Com RLS (migration 048), SECURITY DEFINER functions |
 | OpenBao para secrets | [OK] | Implementado; auto-unseal com chave AES em arquivo local |
 | g1.legacy_webhook_delivery | [LIXO] | Tabela antiga nunca dropada — dados mortos |

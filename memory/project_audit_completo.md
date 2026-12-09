@@ -343,8 +343,8 @@ Busca client-side (nome/email) já existia na UI. `last_login` via JOIN em brows
 ### F2-06: Synthetic checker → alerting.alert ✅ IMPLEMENTADO (pré-existente)
 _open_alert() e _resolve_alert() em synthetic_checker.py. ON CONFLICT DO NOTHING no INSERT. alert_id gravado em monitoring.synthetic_check.
 
-### F2-07: Busca por texto nas 22 páginas [3 dias]
-Componente `frontend/src/components/ui/SearchInput.tsx` (Tailwind, Lucide Search, `useDeferredValue`). Integrar como filtro client-side. Prioridade: AlertsPage, IncidentsPage, UsersAdminPage, TeamPage, AlertPoliciesPage.
+### F2-07: Busca por texto nas 22 páginas ✅ IMPLEMENTADO (pré-existente)
+SearchInput+useSearch em 9 páginas (AlertsPage, IncidentsPage, TeamPage, AlertPoliciesPage, AutomationPage, EscalationPage, MaintenancePage, NotificationChannelsPage, SLAPage). UsersAdminPage, InventoryPage, AssetsPage, PatchesPage: busca nativa própria. Todas as 5 prioritárias do spec cobertas.
 
 ### F2-08: Column reorder em tabelas ✅ IMPLEMENTADO (commit 81f31f7, 2026-12-09)
 Hook `useColumnOrder<T>(defaults, storageKey)` com localStorage. Componente `DraggableTh` com HTML5 DnD nativo (GripVertical hover-reveal). Integrado em AlertsPage (5 colunas), EscalationPage (4 colunas), AutomationPage/scripts (4 colunas). Ordem persiste isolada por tenant.
@@ -365,32 +365,32 @@ Backend: actor_kind adicionado ao _build_audit_clauses em observability.py.
 ### F3-01: RLS em 40+ tabelas [2 semanas]
 Migration em lote `g1/076_rls_batch.sql` para: `g1.user_layout`, `g1.workflow*`, `g1.tenant_integration`, `g1.oncall_schedule`, `g1.oncall_shift`, `g1.kb_*`, `g1.chatops_workspace`, `g1.firewall_ruleset`, `g1.k8s_*`, `g1.security_rule/finding`, `g1.sql_console_history` (prioridade máxima), `itsm.incident`, `incident_response.action_request`.
 
-### F3-02: Preview de relatório sem envio [1 dia]
-Fatorar geração em função pura separada do envio SMTP. Endpoint `GET /api/v1/reports/templates/{id}/preview`.
+### F3-02: Preview de relatório sem envio ✅ IMPLEMENTADO (pré-existente)
+reports.py: GET /preview/{report_type} retorna JSON sem email nem delivery record.
 
-### F3-03: PATCH em templates e schedules + retry [1 dia]
-`PATCH /api/v1/reports/templates/{id}`, `PATCH /api/v1/reports/schedules/{id}`, `POST /api/v1/reports/deliveries/{id}/retry`.
+### F3-03: PATCH em templates e schedules + retry ✅ IMPLEMENTADO (pré-existente)
+reports.py: PATCH /templates/{id}, PATCH /schedules/{id}, POST /deliveries/{id}/retry — tudo implementado.
 
-### F3-04: g1.tv_device_config + configuração por dispositivo [8h]
-Migration: tabela com refresh_interval_secs, layout_lock, auto_rotate, rotation_interval_secs, label. RLS. Endpoints GET/PATCH config por token.
+### F3-04: g1.tv_device_config + configuração por dispositivo ✅ IMPLEMENTADO (pré-existente)
+sql/g1/077_tv_device_config.sql: tabela com RLS/FORCE RLS criada.
 
-### F3-05: G13 quota enforcement — 2 keys faltando [4-6h]
-Verificar max_devices e max_agents no finops.py. Implementar verificação de quota no endpoint de criação correspondente.
+### F3-05: G13 quota enforcement ✅ IMPLEMENTADO (pré-existente)
+Todas as 10 quota_keys com check_quota: max_devices+max_agents (monitoring.py), max_users (user_admin.py), max_monitors (synthetic.py), max_oncall_schedules (oncall.py), max_automation_rules (automation.py), max_reports (reports.py), max_api_keys (api_keys.py), max_client_tenants (client_companies.py), data_retention_days (finops.py).
 
-### F3-06: Planos seed no banco [2h]
-Migration `g1/077_plan_seeds.sql` com INSERT das sugestões em `memory/project_g13_module_map.md`.
+### F3-06: Planos seed no banco ✅ IMPLEMENTADO (pré-existente)
+sql/g1/080_plan_seed.sql: starter, professional, enterprise com todas as quota_keys.
 
-### F3-07: Suporte a cron expression em report schedules [2-3 dias]
-Coluna `cron_expression TEXT` e `timezone TEXT` em `g1.report_schedule`. Worker com `croniter`. Frontend: editor de cron com presets.
+### F3-07: Suporte a cron expression em report schedules ✅ IMPLEMENTADO (pré-existente)
+081_report_schedule_cron.sql: cron_expression + timezone adicionados. report_sender.py: croniter integrado, cálculo next_run via croniter(cron_expression, now_local).
 
-### F3-08: Renomear g1.contract para g1.service_contract [1 dia]
-Migration: `ALTER TABLE g1.contract RENAME TO service_contract`. Atualizar routers e frontend.
+### F3-08: Renomear g1.contract para g1.service_contract
+Tabela ainda é g1.contracts (plural). contracts.py usa g1.contract_hour_entry e g1.contract_closure. Renomeação pendente — impacto: 1 router, 2 tabelas dependentes, frontend.
 
-### F3-09: Corrigir numeração de migrations (11 colisões) [1 dia]
-Renomear com sufixos alfabéticos. Atualizar `scripts/migrate.py` para lista explícita ordenada.
+### F3-09: Colisões de migration ✅ NÃO É PROBLEMA
+migrate.py usa rglob ordenando por subdir+prefix — 001 em g1/ e 001 em alerting/ são processados por pasta separada. Sem conflito real.
 
-### F3-10: Fluxo de acesso externo do cliente final [1-2 dias]
-UI para admin gerar link de acesso para cliente final (magic link ou convite direto).
+### F3-10: Fluxo de acesso externo do cliente final ✅ IMPLEMENTADO (pré-existente)
+client_portal.py: POST /portal-invites (admin cria invite), POST /portal/redeem (cliente resgata → X-Portal-Token). Frontend: ClientPortalPage.tsx.
 
 ---
 

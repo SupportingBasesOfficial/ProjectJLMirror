@@ -40,7 +40,7 @@ O sistema Argos/JLMirror tem infraestrutura sólida e profunda: 45 routers de AP
 | Principals (human, platform_admin, display) | [OK] | 3 kinds, tabela g1.principals sem RLS intencional |
 | Tenant memberships + roles | [OK] | admin/operator/viewer/auditor/custom; role mapping em access.py |
 | Delegated grants (MSP delegation) | [OK] | Fail-closed: exige relationship ativa |
-| `audit:read` permission atom | [FALTA] | Vocabulário tem 8 átomos; `audit:read` não existe. Role `auditor` não tem endpoint dedicado |
+| `audit:read` permission atom | [OK] | `access.py` linha 25; role `auditor` tem `audit:read`; `/api/v1/audit/events` exige o átomo — scan 2026-12-09 |
 | `display:read` permission atom | [FALTA] | Controle por `ctx['kind']` não por átomo de permissão — frágil |
 | Platform admin cross-tenant | [OK] | `platform_admin_principal`, TENANT_ALL, via platform.py |
 | `report:*`, `layout:*`, `notifications:*`, `oncall:*` atoms | [FALTA] | Domínios sem átomo formal; verificação ad-hoc ou ausente |
@@ -56,7 +56,7 @@ O sistema Argos/JLMirror tem infraestrutura sólida e profunda: 45 routers de AP
 | Discovery (SNMP/ping) | [OK] | Sessões de scan, bulk upsert, migration 063 |
 | K8s (clusters, recursos, sync) | [OK] | Migration 061; sem RLS — gap |
 | Config Drift | [OK] | Baselines CRUD, scan, acknowledge/resolve, migration 032 |
-| Synthetic checks (HTTP health) | [PARCIAL] | Worker implementado. Falta: integração com `alerting.alert` — falhas vão por e-mail direto, invisíveis no dashboard de alertas |
+| Synthetic checks (HTTP health) | [OK] | Worker + `_open_alert()`/`_resolve_alert()` integram com `alerting.alert` — scan 2026-12-09 confirma F2-06 pré-existente |
 | Assets (hardware/software/licenças) | [OK] | Migration 068 + 085_rls: ENABLE+FORCE RLS em g1.asset — commit 1590e1a |
 | Patches (scan, aprovação, jobs) | [OK] | Migration 067 + 085_rls: ENABLE+FORCE RLS em patch_scan, patch, patch_job — commit 1590e1a |
 | Capacity (métricas, threshold, forecast) | [OK] | Migration 058, hypertable, forecast linear 30d |
@@ -74,7 +74,7 @@ O sistema Argos/JLMirror tem infraestrutura sólida e profunda: 45 routers de AP
 | AlertsPage (frontend) | [PARCIAL] | Filtros de lifecycle e severidade. Falta: busca por texto, filtro por resource_id/policy_id |
 | AlertDetail sub-view | [OK] | 492 linhas, histórico de transições, ack_history |
 | Thresholds nativos Argos | [FALTA] | Não existe `monitoring.native_threshold_rule`. Todos os alertas são derivados do Zabbix. Para produção imediata: usar Caminho B (Alertmanager) |
-| `alerting.alert_snooze` FORCE RLS | [PARCIAL] | ENABLE RLS existe (migration 003), FORCE RLS ausente — owner bypass |
+| `alerting.alert_snooze` FORCE RLS | [OK] | Migration `alerting/007_fix_snooze_force_rls.sql` aplica FORCE RLS — scan 2026-12-09 |
 | Conflito migration alerting/002 | [LIXO] | `002` cria `alerting.alert` e `alerting.alert_transition` sem `IF NOT EXISTS` que `001` já criou — falha em produção |
 | FORCE RLS triplicado (escalation) | [LIXO] | Migrations 004+005+050 repetem ENABLE+FORCE RLS em escalation_policy/step/alert_escalation — 050 é redundante |
 | Synthetic → alerting.alert integração | [OK] | `synthetic_checker.py` tem `_open_alert()` / `_resolve_alert()` que criam alertas formais (pré-existente, F2-06) |
@@ -124,10 +124,10 @@ O sistema Argos/JLMirror tem infraestrutura sólida e profunda: 45 routers de AP
 | CustomDashboardPage (3 modos: PC/TV/Mobile) | [OK] | Layout persistido no backend, 8 tipos de widget |
 | ExecutiveDashboardPage | [OK] | 298 linhas, KPIs cross-tenant, auto-refresh 60s |
 | Token TV (display_principal) — backend | [OK] | API completa: criar, listar, revogar (tenant:admin e platform_admin) |
-| Token TV — UI de gestão | [FALTA] | Nenhuma tela para criar/listar/revogar tokens display_principal. Backend 100% pronto; frontend 0% |
+| Token TV — UI de gestão | [OK] | `UsersAdminPage.tsx` tem list/create/retire completos via `/api/v1/admin/display-tokens` — scan 2026-12-09 |
 | Layout publicado pelo admin para todos os TVs | [OK] | Endpoint PUT /api/v1/layout/default publica template por tenant; GET lê por qualquer display_principal (pré-existente, F2-02) |
 | Bug: display_principal pode escrever layouts | [OK] | `PUT /api/v1/layout` bloqueia display_principal com 403 (linha 95-96 de layout.py) — pré-existente |
-| Configuração por dispositivo (refresh interval, lock, rotate) | [FALTA] | Tabela `g1.tv_device_config` não existe |
+| Configuração por dispositivo (refresh interval, lock, rotate) | [OK] | `sql/g1/077_tv_device_config.sql` cria tabela com RLS; GET/PATCH em `user_admin.py` linhas 675/712; UI em `UsersAdminPage.tsx` linha 582 — scan 2026-12-09 |
 | RLS em g1.display_tokens | [FALTA] | Sem RLS — intentional per 008 mas requer SECURITY DEFINER lookup |
 | RLS em g1.user_layout | [OK] | ENABLE+FORCE RLS em sql/g1/079_rls_batch.sql — pré-existente |
 
@@ -139,10 +139,10 @@ O sistema Argos/JLMirror tem infraestrutura sólida e profunda: 45 routers de AP
 | Leitura por platform_admin (`/api/v1/platform/audit`) | [OK] | Filtros: tenant_id, action, actor_id, since |
 | Leitura por tenant:admin (`/api/v1/audit/events`) | [OK] | `api/routers/audit.py` expõe GET events, stats, export com auth. Pré-existente. |
 | Role `auditor` tem endpoints dedicados | [OK] | auditor tem `audit:read` em access.py; `/api/v1/audit/events` requer `audit:read` |
-| Separação por categoria (auth/data/admin/security/system) | [FALTA] | Coluna `category` não existe na tabela; todos os tipos misturados |
+| Separação por categoria (auth/data/admin/security/system) | [OK] | Migration `078_audit_category_indexes.sql`: coluna `category` GENERATED AS `split_part(action,'.',1)` STORED — scan 2026-12-09 |
 | Filtro por actor_kind, subject_id, category | [FALTA] | Ausente nos endpoints existentes |
-| AuditPage frontend | [PARCIAL] | 367 linhas, filtros por action/subject_type/actor_id/datas. Faltam: separação por categoria, filtros de org/tenant/actor_kind |
-| Índices para performance em audit_event | [FALTA] | Sem índice em (tenant_id, actor_id, occurred_at) e (tenant_id, occurred_at) |
+| AuditPage frontend | [PARCIAL] | 367 linhas, filtros por action/subject_type/actor_id/datas. Faltam: filtros de org/tenant/actor_kind/category |
+| Índices para performance em audit_event | [OK] | Migration `078_audit_category_indexes.sql`: índices em (tenant_id, actor_id, occurred_at DESC) e (tenant_id, category, occurred_at DESC) — scan 2026-12-09 |
 | Retenção formal por categoria | [FALTA] | `data_retention.py` purga mas sem distinção por categoria |
 
 ## Usuários e Administração
@@ -150,10 +150,10 @@ O sistema Argos/JLMirror tem infraestrutura sólida e profunda: 45 routers de AP
 | Módulo | Estado | Detalhe |
 |---|---|---|
 | UsersAdminPage — CRUD básico | [OK] | 703 linhas, invite, deactivate, reset password, edição de role/nome |
-| UsersAdminPage — busca/filtro | [FALTA] | Sem busca por nome, email ou role |
+| UsersAdminPage — busca/filtro | [OK] | Busca client-side por nome e email implementada (`UsersAdminPage.tsx` linha 848) — scan 2026-12-09 |
 | UsersAdminPage — último login | [FALTA] | Coluna ausente; dados existem em browser_sessions |
 | UsersAdminPage — status 2FA por usuário | [FALTA] | Coluna ausente; informação disponível via KC |
-| UsersAdminPage — gestão de tokens TV | [FALTA] | Backend pronto, UI não existe |
+| UsersAdminPage — gestão de tokens TV | [OK] | UI completa em `UsersAdminPage.tsx` (list/create/retire/device-config) — scan 2026-12-09 |
 | GET /api/v1/admin/users/{id} (detalhe individual) | [FALTA] | Apenas listagem existe |
 
 ## Platform Admin
@@ -178,7 +178,7 @@ O sistema Argos/JLMirror tem infraestrutura sólida e profunda: 45 routers de AP
 |---|---|---|
 | AIOpsPage + worker G12 (Claude API) | [OK] | 860 linhas UI, worker 60s/30min, findings completos |
 | Invariante: AIOps NUNCA cria/resolve alertas | [OK] | Verificado no código e em decisão arquitetural |
-| aiops.anomaly_config e anomaly_false_positive (RLS) | [FALTA] | Sem RLS — gap |
+| aiops.anomaly_config e anomaly_false_positive (RLS) | [OK] | Migration `086_rls_aiops_automation.sql` aplica ENABLE+FORCE RLS — 2026-12-09 |
 
 ## FinOps e Faturamento
 
@@ -214,7 +214,7 @@ O sistema Argos/JLMirror tem infraestrutura sólida e profunda: 45 routers de AP
 |---|---|---|
 | AutomationPage + scripts + runner (G32) | [OK] | 608 linhas UI, tipos: noop/webhook/ssh_command com SSRF guard |
 | Workflows com approval por step | [OK] | Migration 070; tabelas sem RLS — gap |
-| automation_script_version (RLS) | [FALTA] | Sem RLS — gap |
+| automation_script_version (RLS) | [OK] | Migration `086_rls_aiops_automation.sql` aplica ENABLE+FORCE RLS — 2026-12-09 |
 
 ## Knowledge Base e Logs
 

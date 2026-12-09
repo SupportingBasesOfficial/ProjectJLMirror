@@ -119,13 +119,13 @@ O sistema Argos/JLMirror tem infraestrutura sólida e profunda: 45 routers de AP
 
 | Módulo | Estado | Detalhe |
 |---|---|---|
-| TVModePage (/tv) | [PARCIAL] | 429 linhas, kiosk full-screen, SSE, reconexão 10s. Lê template de localStorage — incompatível com TVs dedicadas que nunca compartilham localStorage com browser do admin |
+| TVModePage (/tv) | [OK] | Carrega layout padrão do banco via GET /api/v1/layout/default?view_type=tv_mode; localStorage é fallback offline. Admin publica template via endpoint dedicado (F2-02) |
 | NOCDashboard (dashboard principal) | [OK] | SSE /noc/stream, widgets drag-and-drop, template system |
 | CustomDashboardPage (3 modos: PC/TV/Mobile) | [OK] | Layout persistido no backend, 8 tipos de widget |
 | ExecutiveDashboardPage | [OK] | 298 linhas, KPIs cross-tenant, auto-refresh 60s |
 | Token TV (display_principal) — backend | [OK] | API completa: criar, listar, revogar (tenant:admin e platform_admin) |
 | Token TV — UI de gestão | [FALTA] | Nenhuma tela para criar/listar/revogar tokens display_principal. Backend 100% pronto; frontend 0% |
-| Layout publicado pelo admin para todos os TVs | [FALTA] | Não existe mecanismo de layout-template compartilhado. Cada display_principal tem layout próprio via user_layout; localStorage não funciona para kiosques reais |
+| Layout publicado pelo admin para todos os TVs | [OK] | Endpoint PUT /api/v1/layout/default publica template por tenant; GET lê por qualquer display_principal (pré-existente, F2-02) |
 | Bug: display_principal pode escrever layouts | [OK] | `PUT /api/v1/layout` bloqueia display_principal com 403 (linha 95-96 de layout.py) — pré-existente |
 | Configuração por dispositivo (refresh interval, lock, rotate) | [FALTA] | Tabela `g1.tv_device_config` não existe |
 | RLS em g1.display_tokens | [FALTA] | Sem RLS — intentional per 008 mas requer SECURITY DEFINER lookup |

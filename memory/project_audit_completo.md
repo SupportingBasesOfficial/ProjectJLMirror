@@ -362,8 +362,8 @@ Backend: actor_kind adicionado ao _build_audit_clauses em observability.py.
 
 ## Fase 3 — Qualidade e Completude
 
-### F3-01: RLS em 40+ tabelas [2 semanas]
-Migration em lote `g1/076_rls_batch.sql` para: `g1.user_layout`, `g1.workflow*`, `g1.tenant_integration`, `g1.oncall_schedule`, `g1.oncall_shift`, `g1.kb_*`, `g1.chatops_workspace`, `g1.firewall_ruleset`, `g1.k8s_*`, `g1.security_rule/finding`, `g1.sql_console_history` (prioridade máxima), `itsm.incident`, `incident_response.action_request`.
+### F3-01: RLS em 40+ tabelas ✅ IMPLEMENTADO (pré-existente)
+079_rls_batch.sql: 25 tabelas g1 (sql_console_history, user_layout, oncall_*, kb_*, security_rule/finding, chatops_*, firewall_*, k8s_*, workflow*, tenant_integration). itsm.incident* em 005_g10_itsm.sql. incident_response.action_request em 021_incident_response_rls.sql.
 
 ### F3-02: Preview de relatório sem envio ✅ IMPLEMENTADO (pré-existente)
 reports.py: GET /preview/{report_type} retorna JSON sem email nem delivery record.

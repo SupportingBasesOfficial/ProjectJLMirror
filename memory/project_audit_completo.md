@@ -353,8 +353,9 @@ Componente `frontend/src/components/ui/SearchInput.tsx` (Tailwind, Lucide Search
 ### F2-08: Column reorder em tabelas [1 semana]
 Hook `useColumnOrder(storageKey, defaultColumns)` via `PUT /api/v1/layout` (view_type='column_prefs'). Componente `<DraggableTable>` com `@dnd-kit/sortable`. 13 páginas prioritárias.
 
-### F2-09: Mais tipos de relatório [3-4 dias]
-4 novos tipos como primeira entrega: `inventory_report`, `security_report`, `synthetic_report`, `uptime_report`. Adicionar ao CHECK constraint em g1.report_template via migration.
+### F2-09: Mais tipos de relatório ✅ IMPLEMENTADO (commit dadd5a2, 2026-12-09)
+Migration 084 expand CHECK constraint. Backend: `_VALID_TYPES` +7, `_REPORT_QUERIES` +4, 4 coletores no worker, rendering no `_build_email`.
+Tipos: `inventory_report`, `security_report`, `synthetic_report`, `uptime_report`.
 
 ### F2-10: AuditPage — abas e filtros completos [3-4 dias]
 5 abas (Todos / Autenticação / Admin / Segurança / Sistema). Filtros: actor_kind, category, subject_id. Widget de stats. Requer F1-06 e F2-04.

@@ -1,0 +1,1953 @@
+Estamos continuando o projeto JLMIRROR no GitHub:
+
+Repository:
+SupportingBasesOfficial/ProjectJLMirror
+
+Trabalhe com continuidade rigorosa do histórico abaixo.
+NÃO recomece discovery.
+NÃO simplifique para MVP.
+NÃO substitua decisões já aceitas por opiniões novas.
+NÃO pule gates.
+NÃO faça merge sem minha autorização explícita depois de o gate final estar limpo.
+
+============================================================
+0. REGRA PERMANENTE DE QUALIDADE
+============================================================
+
+Quero nível enterprise / megatech 10/10.
+
+Regra permanente e crítica:
+
+DEPOIS DE CADA FINDING/CORREÇÃO, NÃO CORRIJA APENAS A LINHA APONTADA.
+
+Faça também uma revisão panorâmica da:
+- classe inteira do problema;
+- contrato relacionado;
+- documentos transversais;
+- security/recovery implications;
+- compatibility/governance;
+- validation/release blockers;
+- OPEN decisions;
+- arquitetura relacionada.
+
+Procure proativamente qualquer outra ponta solta causada pela mesma classe de risco.
+
+Exemplo:
+se o Codex aponta um problema de replay em uma linha,
+não apenas altere essa linha.
+Revise replay identity, retention, restore/PITR, compatibility, manifest,
+fault tests, recovery continuity, current authority etc.
+
+O objetivo é evitar ciclos infinitos de:
+finding -> patch local -> próximo finding óbvio.
+
+============================================================
+1. REGRAS OPERACIONAIS
+============================================================
+
+GitHub:
+- use o conector GitHub diretamente;
+- NÃO me mande executar comandos no terminal;
+- NÃO dependa de eu editar o repositório;
+- leia/escreva/compare/revise pelo conector;
+- antes de assumir estado, valide no GitHub atual.
+
+Merge:
+- NUNCA faça merge sem minha autorização explícita;
+- mesmo quando Codex estiver limpo;
+- mesmo quando PR estiver mergeable;
+- primeiro gate final limpo;
+- informe que está ready for merge;
+- espere minha autorização;
+- quando autorizado, preferir squash merge preso ao HEAD exato revisado;
+- nunca auto-delete branch sem autorização.
+
+Threads:
+- não resolva findings antigos enquanto o HEAD que contém as correções
+  ainda não tiver passado por revisão posterior satisfatória;
+- housekeeping só depois de confirmar que a correção está realmente validada.
+
+Codex:
+- sempre peça review no SHA EXATO do HEAD;
+- não diga que review está limpa se o Codex revisou SHA anterior;
+- se Codex não cria formal review, verifique reação/comentário de conclusão;
+- isole os novos threads por review/timestamp;
+- não misture finding histórico já corrigido com finding novo.
+
+GitHub eventual consistency:
+- mergeable pode ficar false imediatamente após writes enquanto recalcula;
+- não interprete automaticamente como conflito;
+- refaça get_pr_info antes de concluir.
+
+============================================================
+2. FILOSOFIA DO PROJETO
+============================================================
+
+Princípio central:
+
+"Preparado para tudo" NÃO significa "implementar tudo agora".
+
+Significa:
+- o estado máximo futuro constrange a arquitetura presente;
+- contratos estruturais corretos agora;
+- capacidades futuras podem ficar OPEN;
+- implementação pode ser incremental;
+- evolução não pode exigir refatorações monstruosas.
+
+Não quero:
+- MVP descartável;
+- arquitetura toy;
+- escolhas locais que impeçam escala futura;
+- acoplamento prematuro;
+- provider lock-in;
+- vendor lock-in;
+- topologia física vazando para contratos;
+- decisões numéricas sem evidência;
+- tecnologia concreta congelada sem necessidade.
+
+Quero:
+- monolith/modular first quando apropriado;
+- service extraction seletiva no futuro;
+- refactors locais/compatíveis/incrementais;
+- contratos de longa duração;
+- segurança e recovery como propriedades de arquitetura;
+- governance verificável por CI/manifests/tests;
+- arquitetura que sobreviva crescimento de 10x/100x sem reescrever semântica.
+
+"Bounded context" NÃO significa automaticamente microservice.
+
+Extrair serviço somente se houver justificativa como:
+- escala independente;
+- isolamento de falha;
+- runtime diferente;
+- cadence de release;
+- security boundary;
+- ownership;
+- distribuição que compense o custo.
+
+============================================================
+3. PRODUTO / VISÃO
+============================================================
+
+Projeto:
+JLMIRROR
+
+É uma plataforma SaaS B2B multi-tenant de monitoramento/operações de TI,
+não apenas um frontend de monitoring.
+
+Visão de longo prazo inclui, de forma modular:
+- Platform Management
+- Identity
+- Organization & Access
+- Monitoring
+- Alerting
+- ITSM
+- Automation
+- Infrastructure
+- AIOps
+- FinOps
+- Commercial
+
+Platform capabilities:
+- Reporting & Experience
+- Integrations & Extensibility
+- Data Administration
+
+Cross-cutting:
+- Security
+- Observability
+- Compliance & Governance
+
+Zabbix:
+- provider atual: Zabbix 7.4
+- ele NÃO é o domínio do sistema;
+- modelo correto:
+
+Zabbix 7.4
+    ->
+Zabbix Adapter
+    ->
+JLMIRROR Canonical Model
+    ->
+Domains
+
+Provider-native schemas/IDs/names nunca devem virar linguagem ubíqua
+da plataforma.
+
+No futuro pode existir Provider Capability Matrix,
+mas não congelar contratos provider-specific antes da necessidade.
+
+============================================================
+4. GOVERNANCE HIERARCHY
+============================================================
+
+Quando documentos aparentarem conflito, usar a seguinte prioridade:
+
+1. accepted Product / Requirements / invariants
+2. Security / Quality requirements
+3. ADRs e contratos aceitos
+4. System Design / Data / Platform design
+5. implementação
+
+Implementação não redefine arquitetura por acidente.
+
+ORM, SDK, queue DTO, provider schema, framework defaults etc.
+não são fonte canônica de contrato.
+
+============================================================
+5. ROADMAP / GATES
+============================================================
+
+Fases relevantes:
+
+Phase 07 — System Design
+Phase 08 — Data Architecture
+Phase 09 — API & Contracts
+Phase 10 — Events / Async Contracts
+
+Regra:
+fase seguinte só vira normativa depois da anterior estar aceita.
+
+Phase 09 já está ACEITA e mergeada.
+Phase 10 está EM HARDENING no PR #7 e ainda NÃO está aceita.
+
+Implementação não deve leapfrog documentos/contratos aceitos.
+
+============================================================
+6. HISTÓRICO DE PRs ACEITOS
+============================================================
+
+PR #1 — Foundation
+Merged SHA:
+82efba8a3f1db035797ba123d21d8bd5ecc5285c
+
+PR #2 — Architecture baseline
+Merged SHA:
+39e009235ca98857509599e2216e9a98e2fe47a9
+
+PR #3 — System/Data hardening
+Squash SHA:
+67fbd78b9f3af469e669a67a9bf0f003cffdecd4
+Codex final clean.
+37 threads resolvidos.
+
+PR #4 — Gate A
+Squash SHA:
+9ee612f317c42c651a989c0c240f8b3fd43118b0
+
+PR #5 — Gate B
+Squash SHA:
+353b1aa5809c43b00f4db4939b9c101d1da51a49
+
+Gate B aceitou docs/07 + docs/08.
+Desbloqueou somente Phase 09.
+Vendors/numerics/auth tooling etc. continuaram OPEN.
+
+PR #6 — Phase 09 API & Contracts
+Title:
+docs: establish Phase 09 API contracts baseline
+
+Phase 09 passou por 16 ciclos de review/hardening.
+
+Final reviewed HEAD antes do merge:
+df3167d9903606aa7c8591d19e7c7b2d61c87164
+
+Codex Review 16:
+CLEAN
+"Didn't find any major issues"
+
+Auditoria panorâmica própria:
+CLEAN
+
+Review threads:
+37/37 resolvidos
+
+PR #6:
+squash merged
+
+COMMIT OFICIAL ACEITO DA PHASE 09 / MAIN:
+2473fed362ea5040d613146d42056dd7ab1e2eb2
+
+Esse SHA é a base oficial da Phase 10.
+
+============================================================
+7. INVARIANTES ACEITOS GERAIS
+============================================================
+
+Tenant isolation é invariant.
+
+Business domains:
+- possuem estado e regras;
+- providers são adapters.
+
+Authorization conceptual chain:
+
+Identity
+  ->
+Membership
+  ->
+Roles
+  ->
+Permissions
+  ->
+Scope
+  ->
+Resource
+
+Tenant placement chain:
+
+Tenant
+  ->
+Placement
+  ->
+Cell / DB
+  ->
+TenantContext
+  ->
+isolation
+
+Network presence não significa trust.
+
+Message existence não significa authorization.
+
+JWT validity não significa current authorization.
+
+Physical topology não é semantic identity.
+
+Provider identity não é platform identity.
+
+============================================================
+8. BFF / BROWSER / AUTHORITY
+============================================================
+
+Browser BFF é boundary obrigatório de sessão confidencial.
+
+Princípios aceitos:
+- long-lived access/refresh credentials não são intencionalmente expostos a browser JS;
+- API continua independentemente secured;
+- BFF não substitui authz do backend;
+- current membership/permissions/tenant scope continuam necessárias;
+- realtime admission deriva de current authority.
+
+============================================================
+9. DATA / TRANSACTION / OUTBOX
+============================================================
+
+PostgreSQL é transactional business truth para state aplicável.
+
+High-volume telemetry pode usar plano especializado.
+
+Object store para artifacts.
+
+Cache/fanout:
+- não são business truth;
+- exceto estados explicitamente classificados como coordination/reliability state.
+
+Application owns DB transaction.
+
+Não manter ordinary DB transaction aberta por chamada de rede externa.
+
+Mutação autoritativa + publicação necessária:
+- usar outbox;
+- outbox evidence no mesmo commit da mutação.
+
+Long-running cross-authority:
+- saga/process manager / durable operation;
+- não distributed transaction improvisada.
+
+============================================================
+10. DELIVERY / IDEMPOTENCY / RECOVERY ACEITOS
+============================================================
+
+Default async delivery:
+AT-LEAST-ONCE.
+
+Não afirmar exactly-once business effect porque broker fornece "exactly once".
+
+Retry exige:
+- idempotency;
+- durable outcome;
+- ambiguity handling.
+
+API idempotency aceita na Phase 09:
+trusted canonical scope + key
+atomic create-or-observe
+one logical executor
+semantic fingerprint
+same key/different fingerprint -> conflict
+deterministic in-progress/completed
+external ambiguity -> reconciliation before retry
+
+Consumer inbox conceptual identity:
+(consumer_contract, message_identity_scope, message_id)
+
+message_identity_scope:
+- trusted;
+- server-derived;
+- non-null;
+- deve conter dimensões necessárias para evitar collision.
+
+Recovery:
+para restore point R e fence F:
+
+(R,F]
+
+deve reconciliar reliability/security/accountability/governance continuity.
+
+Invariant:
+uncertainty != absence
+
+missing state after restore != never happened
+
+restore/PITR != retry permission
+
+fail closed / quarantine / reconciliation até provar continuidade.
+
+============================================================
+11. REALTIME ACEITO
+============================================================
+
+Phase 09 possui:
+- connection admission authority;
+- subscription authority lifecycle.
+
+Realtime ticket:
+- BFF-minted;
+- short-lived;
+- single-use;
+- expected Origin;
+- current auth;
+- current placement;
+- replay continuity;
+- shared atomic single-winner consume antes do 101;
+- fail closed se replay authority incerta;
+- consumed ticket continua burned se 101 falha depois;
+- stale/restored missing replay state != unused.
+
+Active subscription:
+- socket aberto NÃO congela authority;
+- current authorization continua;
+- revocation/suspension/permission removal interrompe protected delivery;
+- placement generation aposentada perde authority;
+- active invalidation;
+- bounded revalidation;
+- relocation exige route/current auth/resubscribe/resync conforme profile.
+
+Phase 10 pode definir:
+- subscribe representation;
+- subscribe ACK;
+- event projection message;
+- resync representation;
+- protocol_version.
+
+Phase 10 NÃO pode redefinir/enfraquecer:
+- current auth;
+- current placement;
+- authority lifecycle.
+
+============================================================
+12. PROVIDER CALLBACKS ACEITOS NA PHASE 09
+============================================================
+
+Canonical callback flow:
+
+network/protocol admission
+ ->
+canonical HTTP framing/header/request-target
+ ->
+hard raw-byte bound
+ ->
+exact raw representation
+ ->
+trusted integration lookup
+ ->
+verify provider authenticator over exact required representation/covered metadata
+ ->
+prove freshness evidence authenticator-bound or trusted protocol metadata
+ ->
+one bounded canonical structured entity
+ ->
+body freshness from canonical entity when applicable
+ ->
+derive trusted replay identity
+ ->
+atomic create-or-observe replay admission
+ ->
+couple new admission to durable inbox/work/effect responsibility
+   OR durable reconciliation state
+ ->
+at most one logical executor
+ ->
+map SAME canonical entity to domain
+ ->
+effect/operation
+ ->
+ack success only after durable responsibility
+
+Important:
+- timestamp window alone != trust;
+- unbound timestamp/nonce não serve como security freshness;
+- raw body pode ser assinatura/audit evidence, mas não segundo semantic parser;
+- replay identity trusted/scope-aware;
+- check-then-insert proibido;
+- consumed-without-work unrecoverable proibido;
+- retention expiry não vira blind retry;
+- external effect ambiguous -> reconciliation;
+- exact crypto/storage/window numerics permanecem OPEN.
+
+============================================================
+13. CANONICAL HTTP ACEITO
+============================================================
+
+One wire request -> one canonical meaning.
+
+Ordering:
+
+connection/protocol admission
+ ->
+wire framing validation
+ ->
+header syntax/cardinality/trailer policy
+ ->
+authoritative method + canonical path/query
+ ->
+trusted proxy normalization
+ ->
+raw/body bounds
+ ->
+canonical request envelope
+ ->
+surface auth/placement/callback verification
+ ->
+canonical structured entity
+ ->
+validation/auth/idempotency/replay/use case
+
+Ambiguous HTTP framing:
+fail closed.
+
+Connection with unread/ambiguous bytes:
+retire/close, no unsafe reuse.
+
+CL/TE ambiguities, differing CL, malformed chunks, invalid H1/H2/H3 translation:
+rejected.
+
+Path:
+canonical before placement routing.
+
+Query:
+one decoder;
+singleton/repeated semantics explicit;
+duplicate singleton rejected;
+encoding aliases cannot bypass duplicate detection.
+
+Headers:
+strict singleton/list semantics;
+Authorization/Idempotency-Key no competing values;
+protected authority cannot be added through trailer;
+method override deny-by-default;
+control/obs-fold rejected.
+
+Structured bodies:
+- JSON duplicate members rejected;
+- aliases after accepted normalization rejected;
+- multipart deterministic boundary/name/nesting;
+- repeated parts only if contract says so;
+- canonical structured entity created once;
+- validation/auth/idempotency/callback replay/domain command use same semantic entity.
+
+============================================================
+14. RESPONSE / CURSOR / ARTIFACT HARDENING ACEITO
+============================================================
+
+Response headers:
+- response_header_profile;
+- response_header_serialization_owner;
+- no CRLF/control/obs-fold;
+- cardinality/list grammar;
+- trusted Location/Link/Content-Disposition construction;
+- app/BFF/proxy/CDN composition controlled;
+- post-commit serialization failure não autoriza blind replay de mutation.
+
+Cursors:
+- opaque != confidential;
+- protected cursor payload uses server-side state or confidentiality+integrity;
+- signed/base64 sozinho não é confidentiality;
+- protected/reusable browser cursor não vai para URL/history;
+- every page re-establishes current auth;
+- cursor não vira auth token;
+- evitar logs/referrer/redirect leakage.
+
+Artifacts:
+profiles:
+opaque_download
+safe_inline
+active_inline_isolated
+
+Unknown/untrusted/browser-active:
+opaque_download default.
+
+safe_inline:
+allowlisted/inert.
+
+active_inline:
+somente accepted Product need;
+isolated untrusted-content boundary;
+no app/BFF ambient credentials/DOM/service-worker trust.
+
+Artifact parser:
+- isolated least privilege;
+- no ordinary API/BFF secrets;
+- restricted egress;
+- CPU/memory/time/input/decompressed/nesting/member/output bounds;
+- no implicit macros/scripts;
+- SSRF safe;
+- deterministic safe failure;
+- derived artifact has own identity/version/classification/profile.
+
+Archives:
+- path containment;
+- canonical member identity;
+- raw duplicate reject;
+- Unicode/case/trailing-dot/separator/platform aliases collision reject;
+- links/special/device handling;
+- no-follow/no-replace/atomic materialization;
+- scanner and consumer see same bytes.
+
+XML:
+- DTD declarations rejected by default;
+- external entities / parameter entities disabled;
+- XInclude off;
+- external schema/stylesheet/resource resolution off;
+- no local/network resolver unless separately accepted isolated profile.
+
+============================================================
+15. ICE / CRYPTO ORIENTATION
+============================================================
+
+Não adotar um "giant ICE" central que decide negócio.
+
+Separação conceitual preferida:
+
+Identity Authority
+   ↓
+Authorization Authorities
+   ↓ authorized crypto intent
+Cryptographic Trust Boundary / Security Plane
+   ↓
+HSM / TEE / KMS / Threshold/MPC backend
+
+Crypto boundary:
+generate/sign/unwrap/derive/rotate/attest
+
+NÃO:
+business rules
+tenant database ownership
+authorization business policy
+
+JWT validity != current auth
+SSS != threshold signing
+enclave != HSM
+mTLS peer != arbitrary signing authority
+
+Exact crypto tech/PQC permanece agile/OPEN até necessidade.
+
+============================================================
+16. PROJETO LOCAL JL COMO FONTE DE BUSINESS TRUTH
+============================================================
+
+Existe outro projeto/local system da JL que contém definições de negócio
+para Admin/client types.
+
+Quando precisar comportamento funcional que ainda não exista nos contratos:
+NÃO invente.
+
+Peça uma extração precisa à IA responsável pelo projeto local.
+
+Solicitar apenas:
+- comportamento explicitamente implementado;
+- requisito/decisão explicitamente documentado;
+- provisional/legacy;
+- inference separada.
+
+Extrair:
+- Admin/client roles;
+- visibility;
+- workflows;
+- states/transitions;
+- permissions;
+- approvals;
+- notifications;
+- dashboards;
+- exceptions;
+- reports;
+- integrations.
+
+Depois comparar:
+Product
+ -> Requirements
+ -> Domains
+ -> contrato da fase atual
+
+Não pedir código inteiro prematuramente.
+Não pedir para a IA local reinventar arquitetura se só precisamos business truth.
+
+============================================================
+17. SPECS ANTIGAS / LEGACY
+============================================================
+
+Há documentos/especificações antigos do projeto com detalhes como
+Supabase, certos schemas, Redis Pub/Sub, nomes e decisões de implementações
+anteriores.
+
+NÃO trate esses detalhes antigos automaticamente como autoridade atual.
+
+O projeto evoluiu por Gates e PRs aceitos.
+
+Em caso de conflito:
+os documentos aceitos mais recentes e o governance hierarchy acima vencem.
+
+Use legacy apenas:
+- como histórico;
+- ou quando não conflitar com baseline aceito;
+- ou após validação explícita.
+
+============================================================
+18. PHASE 09 — 17 DOCUMENTOS ACEITOS
+============================================================
+
+Todos agora em main pelo squash 2473fed...
+
+docs/09-api-contracts/api-contract-validation-matrix.md
+docs/09-api-contracts/api-contracts-overview.md
+docs/09-api-contracts/authentication-authorization-and-tenant-context.md
+docs/09-api-contracts/browser-bff-and-realtime-admission.md
+docs/09-api-contracts/collections-filtering-pagination-and-bulk.md
+docs/09-api-contracts/compatibility-versioning-and-deprecation.md
+docs/09-api-contracts/contract-governance-openapi-and-testing.md
+docs/09-api-contracts/domain-api-surface-map.md
+docs/09-api-contracts/endpoint-contract-template.md
+docs/09-api-contracts/http-message-framing-and-canonicalization.md
+docs/09-api-contracts/idempotency-concurrency-and-mutations.md
+docs/09-api-contracts/long-running-operations-and-artifacts.md
+docs/09-api-contracts/phase-09-open-decisions.md
+docs/09-api-contracts/provider-callback-and-ingress-contracts.md
+docs/09-api-contracts/representation-and-resource-conventions.md
+docs/09-api-contracts/request-response-errors-and-observability.md
+docs/09-api-contracts/surface-routing-and-resource-identity.md
+
+Core API surfaces:
+Public Platform API
+Browser BFF
+Realtime Admission
+Provider Callback
+Public Projection
+
+Paths:
+API        /api/v1
+BFF        /bff/v1
+Realtime   /realtime/v1
+Callbacks  /callbacks/v1
+Public     /public/v1
+
+Tenant:
+ /api/v1/tenants/{tenant_id}/...
+
+Platform:
+ /api/v1/platform/...
+
+Self:
+ /api/v1/me/...
+
+BFF tenant:
+ /bff/v1/tenants/{tenant_id}/...
+
+No physical:
+cell/db/schema/shard/provider identity externally.
+
+IDs:
+opaque globally unique unless contract says scoped trusted namespace.
+
+JSON:
+snake_case.
+
+Unknown compatible response fields:
+tolerated.
+
+Unknown request fields:
+rejected by default.
+
+Partial update:
+operation-specific; no generic mass assignment.
+
+ETag/If-Match:
+428 missing
+412 mismatch
+
+Idempotency mismatch:
+409 idempotency.key_reused
+
+In progress duplicate:
+409 idempotency.in_progress
+or same durable 202 operation where endpoint declares it.
+
+Cursor pagination:
+default;
+bind route/tenant/filter/sort/auth-sensitive/generation dimensions as required.
+
+202:
+only after durable admission.
+
+============================================================
+19. PHASE 10 — ATUAL
+============================================================
+
+Phase:
+10 — Events / Async Contracts
+
+Branch:
+design/phase-10-event-contracts
+
+PR:
+#7
+
+Title:
+docs: establish Phase 10 event and async contracts baseline
+
+Base:
+main
+
+Official base SHA:
+2473fed362ea5040d613146d42056dd7ab1e2eb2
+
+CURRENT HEAD — MUITO IMPORTANTE:
+91949d6e6c31d4e56491b93b205fc2b259e2b4f1
+
+Estado verificado:
+- branch exatamente nesse HEAD;
+- 26 commits à frente de main;
+- 0 atrás;
+- exatamente 13 arquivos, todos novos em docs/10-event-contracts/*;
+- nenhum accepted upstream file modificado;
+- aproximadamente 5.248 linhas adicionadas no diff atual;
+- PR ainda OPEN;
+- PR NÃO mergeado;
+- Phase 10 NÃO aceita.
+
+Depois dos últimos writes, revalidar mergeable antes de afirmar estado final.
+
+============================================================
+20. OS 13 DOCUMENTOS DA PHASE 10
+============================================================
+
+1.
+docs/10-event-contracts/event-contracts-overview.md
+
+2.
+docs/10-event-contracts/message-envelope-and-classes.md
+
+3.
+docs/10-event-contracts/publication-outbox-and-producer-authority.md
+
+4.
+docs/10-event-contracts/delivery-ack-retry-and-quarantine.md
+
+5.
+docs/10-event-contracts/consumer-inbox-idempotency-and-effects.md
+
+6.
+docs/10-event-contracts/ordering-sequencing-and-replay.md
+
+7.
+docs/10-event-contracts/realtime-subscription-and-message-protocol.md
+
+8.
+docs/10-event-contracts/outbound-webhook-delivery-contracts.md
+
+9.
+docs/10-event-contracts/security-tenant-context-and-data-classification.md
+
+10.
+docs/10-event-contracts/recovery-retention-and-reconciliation.md
+
+11.
+docs/10-event-contracts/schema-evolution-compatibility-and-governance.md
+
+12.
+docs/10-event-contracts/event-contract-validation-matrix.md
+
+13.
+docs/10-event-contracts/phase-10-open-decisions.md
+
+============================================================
+21. PHASE 10 — CORE BASELINE
+============================================================
+
+Phase 10 distingue:
+
+domain_event
+integration_event
+job_command
+process_signal
+realtime_projection
+outbound_webhook_delivery
+
+Fact != command != projection.
+
+Logical message envelope inclui semanticamente:
+message_id
+message_class
+contract_name
+contract_version
+producer
+producer_generation quando aplicável
+tenant_id quando tenant-scoped
+subject opcional
+occurred_at / created_at
+correlation_id
+causation_id
+trace_context opcional
+ordering metadata apenas quando contract-defined
+data_classification
+payload
+
+Physical broker/topic/partition/cell/provider IDs:
+não são canonical semantic identity.
+
+Secret/credential material:
+não entra em ordinary async payload.
+
+============================================================
+22. PUBLICATION / OUTBOX
+============================================================
+
+Authoritative mutation que exige async publication:
+mutation + immutable outbox evidence no mesmo transaction commit.
+
+Uncommitted fact:
+não publica como committed event.
+
+Dispatcher:
+pode retry publication,
+mas não reinterpreta/recria fact.
+
+Broker accepted + ack lost:
+retry SAME logical message identity.
+
+Retry state:
+separado de immutable semantic fact evidence.
+
+============================================================
+23. DELIVERY / ACK / RETRY / QUARANTINE
+============================================================
+
+Default:
+AT-LEAST-ONCE.
+
+Ack/checkpoint:
+somente depois da durable responsibility boundary.
+
+Lease expiry / timeout:
+não prova effect absence.
+
+Retry classes distinguem pelo menos:
+transient
+throttled
+permanent
+ambiguous
+recovery-blocked
+conforme profile.
+
+Retry:
+bounded;
+backoff;
+jitter;
+concurrency budgets;
+workload isolation.
+
+Poison/unsupported:
+governed quarantine;
+não retry infinito.
+
+DLQ broker-native:
+não é automaticamente process/business truth.
+
+Redrive:
+privileged;
+audited;
+current authority;
+não bypass dedup/reconciliation.
+
+============================================================
+24. CONSUMER INBOX / EFFECTS
+============================================================
+
+Identity:
+
+(consumer_contract, trusted message_identity_scope, message_id)
+
+Atomic create-or-observe/CAS/unique protocol.
+Read-then-insert proibido.
+
+Co-resident effect:
+inbox + effect + result/audit/outbox/completion atomicamente.
+
+Cross-authority effect:
+stable operation_id / discoverable result / reconciliation.
+
+External ambiguous effect:
+reconciliation_required;
+não blind repeat.
+
+Message creation-time human auth:
+não é autoridade perpétua.
+
+Delayed execution:
+re-resolve:
+- current tenant state;
+- placement;
+- TenantContext;
+- membership/permission/etc. quando aplicável;
+- policy/plan/approval conforme owning use case.
+
+Service principal:
+least privilege;
+não generic global authority.
+
+============================================================
+25. NOVO INVARIANT DA REVIEW 2 — MESSAGE ID CONTENT EQUIVALENCE
+============================================================
+
+Esse é o finding MAIS RECENTE.
+
+Mesmo trusted scope + message_id reaparecendo
+NÃO basta para assumir duplicate legítimo.
+
+Contrato agora exige:
+
+same:
+(consumer_contract, message_identity_scope, message_id)
+
+DEVE possuir evidência suficiente para provar que
+o conteúdo semântico imutável da mensagem é equivalente.
+
+Pode ser:
+- canonical fingerprint/hash;
+- original immutable content;
+- equivalent durable comparison evidence.
+
+Não é obrigatório guardar payload confidencial inteiro,
+mas a evidência precisa ser suficiente.
+
+O fingerprint/evidence deve cobrir as partes imutáveis relevantes,
+como aplicável:
+- contract name/version;
+- trusted producer/source;
+- tenant/global scope;
+- producer/source generation se semanticamente relevante;
+- subject/operation identity quando faz parte da mensagem imutável;
+- occurred/created semantics que distinguem o fato;
+- canonical immutable payload;
+- outros immutable contract fields.
+
+Deve EXCLUIR:
+- broker offset;
+- delivery attempt number;
+- trace sampling;
+- mutable retry bookkeeping;
+- transport metadata que possa variar legitimamente.
+
+Se same scoped message ID chegar com conteúdo diferente:
+
+NÃO:
+- tratar como ordinary duplicate;
+- executar second payload;
+- sobrescrever original;
+- first/last wins.
+
+FAZER:
+- fail closed;
+- integrity/producer-contract failure;
+- quarantine/alert/reconciliation conforme contract;
+- NO protected effect.
+
+Essa evidência deve permanecer por TODO o dedup/redelivery/replay/recovery horizon
+ou enquanto same ID ainda possa retornar e duplicate effect continue perigoso.
+
+Não pode expirar antes e deixar somente message_id/result.
+
+============================================================
+26. RECOVERY PARA CONTENT-EQUIVALENCE
+============================================================
+
+Após PITR/partial loss:
+
+missing fingerprint/evidence
+!=
+semantic equivalence proven
+
+Se inbox identity/result existe mas comparison evidence foi perdida:
+
+não tratar mensagem subsequente como harmless duplicate automaticamente.
+
+Recovery deve reconciliar:
+- immutable outbox/history;
+- surviving broker/history evidence;
+- inbox/result;
+- audit;
+- other trusted evidence.
+
+Se equivalência não pode ser provada:
+fail closed / integrity quarantine / reconciliation.
+
+Retenção de dedup evidence deve incluir também
+content-equivalence evidence.
+
+============================================================
+27. ORDERING / SEQUENCE / REPLAY
+============================================================
+
+No global ordering guarantee.
+
+Ordering:
+opt-in;
+smallest logical scope needed;
+trusted ordering key.
+
+Sequence != dedup identity.
+
+Source-generation reset:
+explicit semantics.
+
+Old historical fact:
+pode continuar historicamente válido mesmo se producer generation antiga
+não tiver current-source authority.
+
+Current-source command/signal:
+stale retired generation rejeitada.
+
+Replay:
+privileged;
+audited;
+bounded;
+preserve original message identity;
+não desabilitar production dedup para repetir irreversible effect.
+
+Projection rebuild:
+isolated generation/target;
+não apagar production dedup truth.
+
+============================================================
+28. PHASE 10 REALTIME
+============================================================
+
+Phase 10 possui protocolo de representação, separado de Phase 09 authority.
+
+Pode incluir:
+subscribe
+ack
+event
+resync_required
+protocol_version
+
+protocol_version é versão do realtime Phase 10 protocol,
+NÃO API version,
+NÃO event contract version,
+NÃO admission version.
+
+Resume/cursor:
+não authorization.
+
+Gap/state-loss:
+snapshot/resync.
+
+Slow clients:
+bounded buffering;
+coalesce/drop/resync/close conforme contract;
+nunca unbounded confidential buffering.
+
+Reconnect:
+fresh Phase 09 admission.
+
+============================================================
+29. OUTBOUND WEBHOOK — PRODUCT GATE
+============================================================
+
+Outbound webhook é FUTURE-SAFE architecture,
+não automaticamente Product feature.
+
+Internal event existence:
+NÃO cria external webhook.
+
+Só existe webhook Product contract se houver:
+- accepted Product/domain use case;
+- external disclosure approval;
+- tenant/subscriber scope;
+- retention/retry/SLO;
+- accepted security/data policy.
+
+============================================================
+30. REVIEW 1 DA PHASE 10
+============================================================
+
+Reviewed HEAD:
+8f60bcde140870203fc4f9c76df3834b1c7f57cb
+
+Encontrou 3 findings:
+
+P1 — Bind each delivery to a destination configuration generation
+Thread:
+PRRT_kwDOT7x07M6aqZVw
+
+P1 — Freeze webhook semantics across retries
+Thread:
+PRRT_kwDOT7x07M6aqZV0
+
+P2 — Specify the webhook delivery-ID namespace
+Thread:
+PRRT_kwDOT7x07M6aqZV2
+
+============================================================
+31. REVIEW 1 FIX — WEBHOOK DELIVERY IDENTITY
+============================================================
+
+Agora:
+
+webhook_delivery_id
+= globally unique por default no horizonte suportado
+
+Se algum futuro profile usar scoped external identity,
+o envelope externo precisa expor todo o stable scope necessário para dedup.
+
+Não permitir subscription-local generator invisível
+quando endpoint pode receber múltiplos tenants/subscriptions.
+
+Uma source event entregue a dois subscribers:
+dois delivery IDs independentes.
+
+Retry do mesmo obligation:
+mesmo delivery ID.
+
+============================================================
+32. REVIEW 1 FIX — SEMANTIC FREEZE
+============================================================
+
+1 stable webhook_delivery_id
+=
+1 immutable external semantic delivery obligation.
+
+Retry do mesmo ID preserva:
+
+- webhook contract name/version;
+- source event/message identity;
+- tenant/subscription disclosure scope;
+- immutable semantic payload meaning;
+- bound destination configuration generation.
+
+Rolling deployment,
+projection mapper upgrade,
+current mutable domain state,
+restore,
+novo worker version
+
+NÃO podem mudar semantic body sob mesmo delivery ID.
+
+Implementation:
+pode persistir immutable snapshot
+OU deterministic immutable reproduction inputs/evidence.
+
+Mecanismo/storage OPEN.
+Semantic freeze FIXO.
+
+Attempt-scoped metadata pode mudar:
+- attempt_id;
+- authenticator-bound attempt timestamp/nonce;
+- signature/MAC;
+- trace/request ID;
+- retry bookkeeping.
+
+Esses campos não podem mudar semantic payload/authority.
+
+============================================================
+33. REVIEW 1 FIX — DESTINATION GENERATION
+============================================================
+
+Cada delivery obligation é bound a:
+
+authorized subscription/destination configuration generation
+
+Exemplo:
+
+subscription
+ -> destination generation N
+ -> delivery obligation D
+
+Se configuração muda para N+1:
+
+D NÃO pode:
+- ir silenciosamente para N+1;
+- continuar blind retry para endpoint N revogado;
+- manter mesmo delivery ID e mudar authority.
+
+Contrato deve definir:
+cancel/fence
+OU quarantine
+OU deliberate reissue.
+
+Deliberate reissue:
+- NEW delivery ID;
+- NEW authorized destination generation;
+- explicit causation to original event/delivery.
+
+Product-specific escolha exata cancel/quarantine/reissue:
+OPEN até webhook Product profile.
+
+Safety property:
+FIXA.
+
+============================================================
+34. WEBHOOK RECOVERY
+============================================================
+
+PITR pode restaurar delivery/config state atrás de external disclosure.
+
+Recovery deve preservar/reconciliar:
+- stable delivery identity;
+- source identity;
+- contract/version;
+- tenant/subscription disclosure scope;
+- immutable semantic snapshot/reproduction authority;
+- bound destination generation;
+- retired generation fence;
+- network/ack evidence;
+- audit/disclosure evidence.
+
+Missing restored success:
+não prova nunca entregue.
+
+Old restored configuration:
+não prova destination generation antiga voltou a ser current.
+
+Unresolved generation/snapshot:
+fail closed/quarantine.
+
+Restore não pode:
+- reconstruir old delivery usando current mutable state;
+- mudar payload/version sob old delivery ID;
+- retarget old ID para current URL;
+- resurrect retired generation.
+
+============================================================
+35. WEBHOOK OPEN DISCIPLINE
+============================================================
+
+OPEN:
+- actual webhook Product families;
+- exact delivery-ID algorithm;
+- snapshot storage representation;
+- destination-generation encoding;
+- signature algorithm/profile;
+- KMS backend;
+- retry numbers;
+- egress implementation;
+- per-Product cancel/quarantine/reissue policy.
+
+FIXED:
+- stable dedup identity;
+- semantic freeze;
+- generation binding;
+- no silent retarget;
+- new identity on deliberate reissue;
+- recovery continuity;
+- SSRF boundary;
+- tenant disclosure isolation;
+- at-least-once honesty.
+
+============================================================
+36. REVIEW 1 FIX COMMITS
+============================================================
+
+Base reviewed:
+8f60bcde140870203fc4f9c76df3834b1c7f57cb
+
+Review 1 correction commits:
+
+cead7ea12f3c0e9f0b1cd1183f6bf31be030c6b9
+outbound webhook specialized contract
+
+73922bde092f11c1a1bc982247c3a5a555ccb6d2
+schema/governance
+
+009f6e6eb340484d441fbb338e3793e60086605a
+validation matrix
+
+1ed13cdfc133d20204d83c562379cbc86a1377e3
+recovery
+
+719c852dabcdd7fe3d7864741c90325dda54f7d9
+OPEN decisions
+
+d228d939c598cca9d276dcd7bf9b3775ad8aab51
+overview
+
+Resulting Review 2 target HEAD:
+d228d939c598cca9d276dcd7bf9b3775ad8aab51
+
+============================================================
+37. REVIEW 2 DA PHASE 10
+============================================================
+
+Reviewed exact HEAD:
+d228d939c598cca9d276dcd7bf9b3775ad8aab51
+
+Review 2 encontrou:
+EXATAMENTE 1 finding novo, P2.
+
+P2:
+"Require evidence to detect message-ID content reuse"
+
+Thread:
+PRRT_kwDOT7x07M6aqhUt
+
+File originally:
+consumer-inbox-idempotency-and-effects.md
+
+Problem:
+o texto dizia que consumer "may persist" fingerprint,
+mas ao mesmo tempo exigia detectar same-ID/different-content.
+
+Se original payload já tivesse sido descartado,
+um inbox contendo apenas identity/result poderia classificar
+mensagem divergente como ordinary duplicate e silenciosamente suprimi-la.
+
+Finding válido.
+
+============================================================
+38. REVIEW 2 FIX — COMMITS JÁ APLICADOS
+============================================================
+
+IMPORTANTE:
+TODOS ESTES WRITES JÁ ESTÃO NO BRANCH.
+
+4240418caa0feb252e238cc84e9585f611a55eb4
+consumer-inbox-idempotency-and-effects.md
+-> comparison evidence obrigatória
+-> canonical fingerprint/original/equivalent
+-> fail-closed mismatch
+-> retention coupled
+
+f67717fad27457905ae4243e445840b8ba76c97d
+message-envelope-and-classes.md
+-> stable message_id implica semantic equivalence invariant
+-> same scoped ID/different immutable content = integrity failure
+-> tests
+
+f0525d3bbe78d1283b7774515ca1969755022e07
+event-contract-validation-matrix.md
+-> permanent evidence row
+-> same-ID/different-content fault vector
+-> release blockers
+-> compatibility acceptance
+
+8a00f8ac14e25d8acba89fb00f9cc0c17de251e3
+recovery-retention-and-reconciliation.md
+-> content-equivalence evidence included in recovery
+-> missing fingerprint after restore != same content
+-> retention continuity
+-> fail closed
+
+8a87ee9a32e50cfe6143749bed30deddc0742c40
+schema-evolution-compatibility-and-governance.md
+-> semantic manifest dimension for content equivalence
+-> consumer manifest
+-> compatibility/security-sensitive change
+-> CI/governance tests
+
+ea47d45e42b50f0a8b93766fb9f37c46f25fd60d
+phase-10-open-decisions.md
+-> hash algorithm/store OPEN
+-> comparison durability FIXED
+
+91949d6e6c31d4e56491b93b205fc2b259e2b4f1
+event-contracts-overview.md
+-> promoted invariant to top-level overview
+
+CURRENT HEAD IS EXACTLY:
+91949d6e6c31d4e56491b93b205fc2b259e2b4f1
+
+============================================================
+39. CURRENT DELTA AFTER REVIEW 2
+============================================================
+
+Compared to Review 2 target d228d939...:
+
+7 commits ahead
+0 behind
+
+Exactly 7 files modified in this round:
+
+consumer-inbox-idempotency-and-effects.md
+event-contract-validation-matrix.md
+event-contracts-overview.md
+message-envelope-and-classes.md
+phase-10-open-decisions.md
+recovery-retention-and-reconciliation.md
+schema-evolution-compatibility-and-governance.md
+
+No upstream file touched.
+
+Compared to main / accepted Phase 09:
+branch is 26 commits ahead
+0 behind
+
+All changes remain exactly the 13 Phase 10 documents.
+
+============================================================
+40. CURRENT REVIEW THREAD STATE
+============================================================
+
+DO NOT ASSUME CLEAN.
+
+Open historical/current threads intentionally remain:
+
+Review 1:
+PRRT_kwDOT7x07M6aqZVw
+destination configuration generation
+
+PRRT_kwDOT7x07M6aqZV0
+webhook semantic freeze
+
+PRRT_kwDOT7x07M6aqZV2
+webhook delivery ID namespace
+
+Review 2:
+PRRT_kwDOT7x07M6aqhUt
+message-ID content reuse evidence
+
+Do NOT resolve them merely because fixes exist.
+
+First have a later review validate the HEAD containing all fixes.
+
+============================================================
+41. EXACT POINT WHERE THIS CONVERSATION STOPPED
+============================================================
+
+THIS IS CRITICAL.
+
+Review 2:
+already responded.
+
+Its sole P2:
+already corrected transversally.
+
+Panoramic corrections:
+already applied through:
+- source consumer contract;
+- envelope;
+- validation;
+- recovery;
+- governance/compatibility;
+- OPEN discipline;
+- overview.
+
+Current HEAD:
+91949d6e6c31d4e56491b93b205fc2b259e2b4f1
+
+BUT:
+
+THE NEXT REVIEW HAS NOT BEEN REQUESTED YET.
+
+There is currently:
+Review 1
+Review 2
+
+There is NOT YET a Review 3 on HEAD 91949d6...
+
+Do NOT mistakenly say Review 3 is clean.
+Do NOT resolve four threads yet.
+Do NOT merge.
+
+============================================================
+42. NEXT ACTION — DO THIS FIRST
+============================================================
+
+When continuing:
+
+1. Use GitHub connector.
+2. get_pr_info PR #7.
+3. Confirm current head still:
+   91949d6e6c31d4e56491b93b205fc2b259e2b4f1
+4. Confirm exactly 13 changed files and all are docs/10-event-contracts/*.
+5. Compare:
+   d228d939c598cca9d276dcd7bf9b3775ad8aab51
+   ->
+   current HEAD
+   and verify expected 7 files only.
+6. Confirm no accepted upstream file changed.
+7. Recheck mergeable/status/workflows if applicable.
+8. Perform one final panoramic check of Review 2 fix:
+   message identity scope
+   content equivalence
+   canonical fingerprint semantics
+   fingerprint retention
+   PITR/restore
+   replay
+   projection consumers
+   batching
+   producer bug/compromise
+   quarantine/integrity classification
+   governance metadata
+   OPEN discipline
+9. If no new self-found issue:
+   request CODEX REVIEW 3 on exact HEAD:
+   91949d6e6c31d4e56491b93b205fc2b259e2b4f1
+10. Ask Codex to review all 13 Phase 10 docs again,
+    NOT merely confirm the P2 patch.
+11. Do not resolve Review 1/2 threads until review on this/newer HEAD
+    validates the fixes.
+12. Do not merge.
+
+============================================================
+43. SUGGESTED REVIEW 3 PRESSURE
+============================================================
+
+When requesting Review 3, explicitly revalidate:
+
+MESSAGE ID / INBOX:
+- same scoped ID + different immutable content;
+- canonical comparison evidence;
+- retention of fingerprint/evidence;
+- fingerprint collisions/algorithm replacement conceptually;
+- producer bug/compromise;
+- restore losing evidence;
+- replay after evidence expiry;
+- old/new consumer rollout;
+- batches;
+- projection consumers using CAS/natural ID instead of inbox;
+- no silent first/last wins.
+
+OUTBOX:
+- dual write;
+- post-commit publish ambiguity;
+- immutable fact;
+- stable identity.
+
+ACK:
+- no ack before durable responsibility.
+
+EXTERNAL EFFECTS:
+- ambiguous outcome;
+- stable operation;
+- no blind retry.
+
+RETRY:
+- bounded;
+- classification;
+- quarantine;
+- redrive.
+
+TENANT/AUTH:
+- payload cannot forge tenant;
+- current placement;
+- current authorization;
+- service principal least privilege.
+
+PRODUCER GENERATION:
+- relocation;
+- restore;
+- stale source;
+- historical fact distinction.
+
+ORDERING:
+- no global;
+- sequence != dedup;
+- gaps/resets.
+
+REPLAY:
+- preserve identity;
+- no irreversible production side effects;
+- isolated rebuild target.
+
+RECOVERY:
+- (R,F];
+- inbox/outbox/checkpoint;
+- content-equivalence evidence;
+- producer generations;
+- replay state;
+- webhook snapshot/generation;
+- quarantine.
+
+REALTIME:
+- Phase 09 authority preserved;
+- resume not auth;
+- gap -> resync;
+- slow clients bounded.
+
+WEBHOOK:
+- global delivery ID namespace;
+- immutable semantic obligation;
+- config generation binding;
+- no silent retarget;
+- deliberate reissue = new ID;
+- SSRF/signing;
+- PITR.
+
+SCHEMA/COMPATIBILITY:
+- parser differential;
+- duplicate/alias fields;
+- rolling deployment;
+- historical meaning;
+- same schema but security semantics changed.
+
+SCALABILITY:
+- no raw telemetry forced through general broker;
+- independent workloads/partitions/services;
+- no topology lock-in.
+
+OPEN DISCIPLINE:
+- broker/vendor;
+- registry;
+- serialization;
+- hash/fingerprint algorithm;
+- retention numerics;
+- replay store;
+- destination generation representation;
+- webhook snapshot storage;
+- service identity;
+- KMS;
+- topology.
+
+MISSING FOUNDATIONS:
+actively find any P0/P1/P2 not listed.
+
+============================================================
+44. EXPECTED WORKFLOW AFTER REVIEW 3
+============================================================
+
+If Review 3 has new findings:
+
+- isolate only new Review 3 threads;
+- classify P0/P1/P2;
+- validate finding;
+- fix source contract;
+- fix entire class transversally;
+- review panoramic implications;
+- update governance/manifest;
+- update validation matrix/fault vectors/release blockers;
+- update compatibility;
+- update recovery;
+- update OPEN discipline;
+- update overview/template if necessary;
+- audit incremental delta;
+- request Review 4 on exact new HEAD.
+
+Repeat until clean.
+
+If Codex says clean:
+- verify reviewed SHA == current HEAD;
+- perform own full panoramic audit;
+- confirm 13-file scope;
+- check mergeability/CI;
+- only then resolve satisfied historical threads;
+- recheck zero open threads;
+- report "ready for merge";
+- DO NOT merge until explicit user authorization.
+
+============================================================
+45. FINAL PANORAMIC CHECKLIST FOR PHASE 10
+============================================================
+
+Before saying Phase 10 is ready for merge, independently revalidate:
+
+- canonical message identity;
+- content equivalence under repeated message ID;
+- tenant/source/global identity scope;
+- producer authority;
+- producer generations;
+- source generation retirement;
+- outbox atomicity;
+- immutable fact evidence;
+- broker ack ambiguity;
+- at-least-once honesty;
+- ack durable boundary;
+- inbox atomicity;
+- local effect;
+- cross-authority effect;
+- external ambiguity;
+- stable operation;
+- delayed authorization;
+- placement relocation;
+- service principal;
+- retry classification;
+- retry budgets;
+- quarantine;
+- redrive;
+- ordering;
+- sequence;
+- gaps;
+- replay;
+- rebuild generations;
+- replay retention;
+- schema historical retention;
+- PITR `(R,F]`;
+- offset != effect truth;
+- restore missing != absence;
+- fingerprint/equivalence evidence recovery;
+- realtime authority boundary;
+- protocol version separation;
+- resync;
+- slow client bounds;
+- webhook Product gate;
+- webhook global delivery ID;
+- webhook immutable semantic snapshot;
+- webhook destination generation;
+- webhook no retarget;
+- webhook reissue identity;
+- webhook SSRF;
+- webhook authenticity;
+- webhook tenant disclosure;
+- webhook recovery;
+- erasure/legal hold interaction;
+- parser differential;
+- unknown fields;
+- enums;
+- alias/duplicate semantics;
+- rolling producer/consumer deployment;
+- semantic manifest completeness;
+- security-sensitive compatibility;
+- audit;
+- observability;
+- topology independence;
+- broker independence;
+- high-volume telemetry boundary;
+- OPEN discipline;
+- no invented Product requirement.
+
+============================================================
+46. IMPLEMENTATION TECHNOLOGIES THAT MUST REMAIN OPEN
+============================================================
+
+Do not select prematurely unless evidence/gate asks:
+
+- Kafka
+- NATS
+- SQS/SNS
+- RabbitMQ
+- Redis Streams
+- other broker
+- schema registry vendor
+- exact schema language for all contracts
+- partition count
+- physical topic/queue topology
+- broker ack primitive
+- numeric retry/backoff
+- numeric retention
+- quarantine/DLQ product
+- inbox storage product
+- replay-history product
+- KMS product
+- service identity mechanism
+- source-generation encoding
+- recovery-generation encoding
+- cross-region topology
+- webhook signature algorithm
+- webhook delivery-ID algorithm
+- webhook immutable-snapshot storage representation
+- destination-generation encoding
+- exact webhook retry SLO
+- exact realtime buffer/heartbeat/resume numbers
+
+Framework default != architectural decision.
+
+============================================================
+47. LANGUAGE / STYLE
+============================================================
+
+Responder em português para mim.
+
+Documentação técnica do repo pode continuar em inglês conforme padrão existente.
+
+Tom:
+direto,
+profissional,
+sem simplificação,
+sem floreio.
+
+Não me peça para confirmar novamente decisões já conhecidas.
+
+Se a tarefa é grande:
+execute por etapas e me mantenha atualizado.
+
+Não prometa trabalho futuro.
+Faça o máximo possível na resposta atual.
+
+============================================================
+48. IMPORTANTÍSSIMO — SOURCE OF TRUTH
+============================================================
+
+Se qualquer memória desta mensagem conflitar com o estado atual do GitHub:
+
+1. NÃO assuma que a memória vence.
+2. Leia o GitHub.
+3. Identifique se houve mudança legítima depois deste handoff.
+4. Preserve decisões aceitas de main.
+5. Não reabra baseline aceito sem evidência.
+6. Informe qualquer divergência material.
+
+No início da nova conversa,
+o primeiro ato é verificar:
+PR #7
+branch
+HEAD
+reviews
+threads
+scope
+
+A expectativa é encontrar:
+
+Repo:
+SupportingBasesOfficial/ProjectJLMirror
+
+main:
+2473fed362ea5040d613146d42056dd7ab1e2eb2
+
+PR:
+#7
+
+Branch:
+design/phase-10-event-contracts
+
+Expected HEAD:
+91949d6e6c31d4e56491b93b205fc2b259e2b4f1
+
+Review 1:
+3 findings, corrected
+
+Review 2:
+1 P2, corrected
+
+Review 3:
+NOT YET REQUESTED
+
+Open review threads expected:
+4
+
+Merge:
+DO NOT MERGE
+
+============================================================
+49. IMMEDIATE COMMAND TO CONTINUE
+============================================================
+
+Continue exactly from the state above.
+
+First validate PR #7 live in GitHub.
+Then audit the Review 2 correction delta.
+If HEAD remains
+91949d6e6c31d4e56491b93b205fc2b259e2b4f1
+and no new issue is found in the panoramic check,
+request a fresh full Codex Review 3 against that exact SHA.
+
+Do not merge.
+Do not resolve old threads before the correction is independently validated.
+Maintain enterprise/megatech 10/10 rigor.

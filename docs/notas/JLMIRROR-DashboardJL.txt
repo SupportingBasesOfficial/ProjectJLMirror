@@ -1,0 +1,32 @@
+Construção de um portal para jL Informática, multi-tenant, onde gerenciaremos clientes e seus respectivos monitoramentos de servidor feitos por nós. Monitoramento feito via Zabbix, atualmente com visualização tanto para nós, tanto para o cliente, feito por meio de Grafana. Porem queremos eliminar esse meio campo feito pelo Grafana, e criar nosso próprio sistema de Gestao e apresentação dessas informações.
+
+*Informações em tempo real referentes a monitoramento de clientes, nada fica em Banco próprio do Sistema, apenas chamadas diretas do Zabbix para apresentação dessas informações.
+
+*Base multi-tenant e Banco próprio, para cadastro desses clientes, conceder visualização dos dados aos clientes, e gestar toda informação própria referente a isso: 
+
+ -Visível para nós:
+  - Informações pertinentes a cada cliente como: data de adesão contratual, tickets de cada cliente, Controle de chamados e incidentes em execução para cada cliente(incluindo quais pessoas são autorizadas a fazer abertura de chamados para cada cliente), Documentação completa de cada cliente, Campo genérico para anotações de detalhes pertinentes a cada cliente.
+  - Financeiro.
+  - Tickets de serviço com logs imutáveis, com separação por clientes.
+  - Controle de chamados e incidentes em execução.
+  - Dashboard de gestão empresarial
+  - Dashboard de apresentação prospectiva
+  - Dashboard financeiro
+  - Tipos de usuário bem definidos com tipos e permissões (se não tem permissão, nem aparece a opção de clicar)
+  - componentes de apresentação e layouts modularizados para facilitar montagem e designs de diferentes dashboards.
+
+ -Visível para cliente:
+  - visualização apenas dos próprios dados.
+  - Visualização de informações e documentação contratual.
+  - informações financeiras (notas, boletos, etc.)
+  - Abertura de tickets simplificado.
+  - Dashboard bem apresentável, que não canse os olhos, separação clara por categorias (algo que tanto um leigo que só quer saber se aparecer algo vermelho entenda, quanto se um profissional em tecnologia olhar não ache algo simples ou "encheção de linguiça"), que para ambos perfis de cliente, consiga entregar informações completas à nível Big-Tech de Infra-security.
+  - 
+  
+
+*Analytics simplificada do dia anterior com apresentação em primeira mão na dashboard de entrada, e quinzenal, mensal, trimestral, anual, completa dos dados do cliente por meio de Views na Zabbix.
+
+
+
+
+*ver se minha IDE consegue se conectar com Oracle, SQLServer, se conectar por SSH, e se conectar via PowerShell.

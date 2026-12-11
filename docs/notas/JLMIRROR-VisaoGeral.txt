@@ -1,0 +1,131 @@
+JLMIRROR — Como Tudo Funciona
+Visão de Alto Nível
+O JLMIRROR é um portal de monitoramento multi-tenant que integra com Zabbix. A JL Informática monitora infraestrutura de múltiplos clientes (tenants) através do Zabbix, e este portal é a interface unificada para gestão.
+
+
+
+Browser (Usuário)
+    ↓ HTTP
+Next.js :3000 (Frontend)
+    ↓ BFF Proxy (converte cookie → Bearer token)
+Hono API :3001 (Backend)
+    ↓ SQL (RLS por tenant)
+PostgreSQL 16
+    ↓ JSON-RPC
+Zabbix API (zabbix.jlinformatica.com.br)
+1. Apps (Onde o código roda)
+apps/web/ — Frontend (Next.js 15)
+O que é: A interface que o usuário acessa no browser
+Como funciona: Server Components + Client Components, App Router
+Auth: Middleware (@/apps/web/middleware.ts) checa cookie access_token em cada requisição. Sem cookie → redireciona para /auth/login
+BFF Proxy: O arquivo @/apps/web/app/api/[...path]/route.ts é o coração da comunicação cliente→API:
+Recebe fetch do browser (ex: fetch("/api/admin/tenants"))
+Lê cookie access_token (HttpOnly, não acessível via JS)
+Adiciona header Authorization: Bearer ${token}
+Encaminha para http://localhost:3001/api/v1/admin/tenants
+Se 401: tenta refresh automático (uma vez)
+Páginas: Tudo sob app/(admin)/ — o grupo (admin) é uma route group do Next.js (não afeta a URL, apenas agrupa layouts)
+apps/api/ — Backend (Hono 4)
+O que é: API REST em container long-running
+Como funciona: Recebe JSON, valida com Zod, consulta PostgreSQL, retorna JSON
+Auth: Middleware jwt-auth.ts exige Authorization: Bearer em toda rota protegida
+Multi-tenant: Middleware tenant-context.ts executa SET LOCAL app.current_tenant_id = 'uuid' antes de cada query, ativando RLS
+Rotas: 38 arquivos de rotas cobrindo auth, admin, zabbix, tickets, firewall, k8s, etc.
+2. Packages (Código compartilhado)
+Cada package tem um papel específico e é importado por web ou api:
+
+Package	O que faz	Quem usa
+@repo/db	Pool PostgreSQL (pg.Pool max:20), helper Result<T>	API
+@repo/auth	argon2 (hash senha), JWT RS256 (sign/verify), refresh rotation, revogação Redis	API
+@repo/cache	Redis via ioredis TCP — cache, revogação de tokens, circuit breaker	API
+@repo/shared-validation	Schemas Zod — única fonte de verdade para DTOs e tipos	Ambos
+@repo/multi-cluster-router	Sharding router — mapeia tenant_id → connection_string com circuit breaker	API
+@repo/zabbix	BlindedZabbixClient — cliente para Zabbix JSON-RPC API	API
+@repo/ui	Componentes shadcn/ui dumb (sem HTTP, sem estado global, só Props)	Web
+@repo/logger	pino — logs JSON estruturados com redação de PII	Ambos
+@repo/telemetry	OpenTelemetry + Sentry — traces distribuídos	Ambos
+@repo/eslint-config	ESLint 9 flat config + eslint-plugin-security (SAST)	Ambos
+@repo/tailwind-config	Tailwind CSS config + globals compartilhados	Web + UI
+@repo/typescript-config	tsconfigs base (strict, sem any)	Ambos
+3. Banco de Dados (PostgreSQL 16)
+Cluster 0 (Metadata Global)
+Tabelas em public:
+
+tenants — Clientes (id, name, slug, status, route_id)
+tenant_routes — Mapeamento tenant → connection string do shard
+tenant_users — Usuários globais com vínculo a tenants
+users — Usuários admin globais (superadmin)
+Shards 1..N (Dados por Tenant)
+Cada tenant tem schema próprio tenant_{slug}, clonado de tenant_template:
+
+Tabelas de dashboard, devices, alertas, tickets, firewall, k8s, ssl, backups, etc.
+RLS obrigatório em toda tabela — policies baseadas em app.current_tenant_id
+Migrations (33 arquivos)
+Cada migration cria tabelas/RPCs para um módulo específico:
+
+auth_tables — usuários, sessões, refresh tokens
+tenant_template — schema template clonado no onboarding
+rbac_mfa_tables — roles, permissions, MFA
+firewall_rules, k8s_monitoring, ssl_certificates, backup_restore — módulos de infra
+helpdesk_ticketing, knowledge_base — ITSM
+scheduled_reports, compliance_audit — reporting
+etc.
+4. Fluxo de Autenticação
+
+
+1. Login (POST /api/auth/login)
+   → API valida email+senha com argon2
+   → Gera access_token (JWT RS256, 15min) + refresh_token (30 dias)
+   → Retorna tokens como cookies HttpOnly
+ 
+2. Requisição autenticada
+   → Browser faz fetch("/api/admin/tenants")
+   → Next.js BFF lê cookie access_token
+   → Adiciona Authorization: Bearer ${token}
+   → Encaminha para API Hono
+   → API verifica JWT (jwt-auth middleware)
+   → Se válido: processa a requisição
+   → Se expirado: BFF tenta refresh (uma vez)
+ 
+3. Logout
+   → API adiciona jti do token no Redis (revogação)
+   → Limpa cookies
+5. Multi-tenancy na Prática
+
+
+Admin Global (JL Informática)
+  ├── Tenant: Cliente A (schema tenant_cliente_a)
+  │   ├── Usuários do tenant A
+  │   ├── Dispositivos, tickets, alertas do tenant A
+  │   └── Zabbix token criptografado (AES-256-GCM)
+  ├── Tenant: Cliente B (schema tenant_cliente_b)
+  │   └── ...
+  └── Tenant: Demo (schema tenant_demo)
+      └── ...
+O admin global vê todos os tenants em admin
+Cada tenant só vê seus próprios dados (RLS filtra automaticamente)
+O token do Zabbix de cada tenant é criptografado com AES-256-GCM e armazenado em tenant_routes
+O BlindedZabbixClient descriptografa o token em runtime para chamar a API do Zabbix
+6. Sidebar — O que cada seção faz
+Seção	Páginas	O que é
+Visão Geral	Dashboard, Dispositivos, Alertas, Executive	Visão consolidada do estado atual
+Monitoramento	Problemas, Eventos, Manutenção, Gráficos, System Health	Dados em tempo real do Zabbix
+SLA & Serviços	Serviços, SLAs, Capacity	Acordos de nível de serviço e planejamento
+Operações	Tickets, Mudanças, KB, Tarefas, Notificações	ITSM — gestão de operações de TI
+Administração Zabbix	Host Groups, Templates, Users, Actions, Proxies, Discovery, Relatórios	Configuração direta do Zabbix via proxy
+Relatórios & Compliance	Relatórios, Compliance, Auditoria	Reporting interno + conformidade
+Segurança	Firewall, SSL, MFA	Postura de segurança da infra
+Infraestrutura	Kubernetes, Backups, Assets	Gestão de infraestrutura
+DevTools	API Keys, Webhooks, Feature Flags, Logs, Traces, Data Transfer, Automação	Ferramentas de desenvolvimento e ops
+Configurações	Admin Global, Config do Tenant, Meu Perfil, Zabbix Server	Settings globais vs por tenant vs pessoais
+7. Zabbix Integration
+O Zabbix é o sistema de monitoramento real (rodando em zabbix.jlinformatica.com.br). O JLMIRROR é uma camada acima:
+
+Zabbix faz: Coleta de métricas, triggers, alertas, gráficos
+JLMIRROR faz: Multi-tenancy, RBAC, ITSM (tickets, mudanças), compliance, reporting, dashboard unificado
+Comunicação: API JSON-RPC do Zabbix (/api_jsonrpc.php) via BlindedZabbixClient
+Autenticação Zabbix: Cada tenant tem seu próprio token Zabbix, criptografado com AES-256-GCM
+Resumo em uma frase
+JLMIRROR é um portal multi-tenant que wrapa o Zabbix com camadas de gestão (RBAC, ITSM, compliance, reporting) que o Zabbix nativo não tem, usando Next.js como frontend, Hono como API, PostgreSQL com RLS para isolamento por tenant, e Redis para cache/revogação.
+
+

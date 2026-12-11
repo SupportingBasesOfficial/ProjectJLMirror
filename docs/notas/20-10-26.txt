@@ -1,0 +1,32 @@
+1- Incidentes, não esta puxando os incidentes abertos.
+2- Em Administração da Plataforma, clicando nos tenants, não aparecem os usuários.
+3- Em Administração da Plataforma, Saúde, tem "Usage consolidado".
+4- Catalogar as telas e rotas do sistema para cada tipo de user.
+5- Botao de "info" em cada tela.
+6- Em Inventario, dentro de algum dispositivo, tem "Contato e Localização", Se dados já vem da API zabbix, ou se tem apenas os dados do nosso portifólio de clientes, consolidar esses dados e mostrar no card de Contato e Localização, inclusive se tiver dados de latitude e longitude, ou endereço mesmo, mostrar um mapa no card, pode ser por OpenMaps mesmo, e dai se clica em ir pro mapa, dai só abre o aplicativo padrão de mapa se for no celular, ou no computador, ou se não tiver, puxa na URL do google maps diretamente.
+7- Criar botão de "Informar Bug", onde o sistema pega o ID da tela, junta as informações de erro que possam aparecer, junta com a descrição do usuário a respeito do bug, e cria uma tela pra gerenciamento e resolução desses problemas.
+8- Em Usuários, poder editar os dados dos usuários.
+9- fazer separação de contratos em contratos, usuários em usuários, configurações em configurações, telas em telas, apresentação de qualquer dado, sendo de quem é, de que tenant é? porque não é tudo dado da mesma empresa, de todas empresas,do mesmo tenant, ou de vários tenants, de um cliente, ou vários clientes, que deve aparecer tudo junto embolado no mesmo saco.
+10- Outra coisa, na hora de criar politica, criar automação, criar usuário, criar ticket, criar mudança , enfim criar qualquer coisa, (e temos muitas possibilidades dentro do sistema), precisamos de formulários completos, precisamos de dados completos pra cada necessidade... e tudo isso bem documentado pra não nos perdermos dentro do sistema.
+11- criar seletor de idioma no sistema, se selecionado português, o sistema tem que aparecer INTEIRAMENTE traduzido.
+
+-----
+
+1- Verificar possíveis falhar de autenticação, sessão, persistência de sessão, cookies, retenção de dados cache uteis e inúteis ou que comprometam uma sessão limpa do usuário, logout efetivo e comprovado, e afins.
+2- verificar se algum bug, problema, inconsistência, de renderização em diferentes browsers ou dispositivos em que for aberto o sistema.
+3- quando revoga credencial de uma fonte de monitoramento, aparece um pop-up no canto da tela informando, mas continua o botão "revogar credencial"... o certo certo, seria ter aba ativos, revogados e ter a opção de excluir também o não?	
+
+-----
+
+1-precisamos entender uma questão muito importante da JLMirror e de como ela deve trabalhar, quando eu vou cadastrar uma nova fonte de monitoramento, coloco o token e a URL da fonte, e clico em Buscar Grupos, vem todos, vou te dar um exemplo:                                      ... então temos hostgroups e "hostgroups"... temos /Aplicação, /BancoDeDados, /SERVIDORES, etc, etc... mas são vários da mesma empresa... eu quero poder criar a representação da empresa dentro do JLMirror, e conseguir associar diretamente a cada empresa, os seus respectivos hostgroups e monitoramentos. Isso impacta diretamente em vários pontos do sistema, calculo e apresentação dos dados pela AIOPS, apresentação de dashboard, categorização de dados de cada empresa, auditoria de cada um,equipe e usuários de cada uma, escalonamento de cada uma, controle de ticket de cada uma, carteira de cada uma, dados de cada uma, configuração de cada uma , enfim, TUDO.
+
+------check
+
+1-tela de algum dispositivo, quando clico em algum no inventario, em CPU ta aparecendo -15,87%, isso é um erro, e isso me faz pensar, como garantir que os dados que vem da API da fonte de monitoramento, estão sendo fielmente representadas dentro da JLMirror? 
+2- por algum motivo ta demorando demais pra carregar os gráficos dentro de algum dispositivo.
+
+--------
+
+1- Monitoramento Sintético, criar testes de chamadas api, para rotas fora do sistema, pra descobrir em tempo real se tudo esta respondendo, se esta saudável, pensando em agilidade de coleta, mas já pensando em coletar dados de tempo de resposta, ping, etc...podendo usar o token ou não, tipo, se for possível não usar o token e conseguir o máximo de dados possível, mas se usar o token dar certo e conseguir ainda mais dados, melhor..
+2- no modo TV, tv acessa pelo navegador da tv, nisso naquela URL especifica pra TV, recebeu a requisição, já manda um token na tela, dai o admin daquele tenant, tem a aba TV, onde ele clica em adicionar tv, adiciona os dados necessários como resolução da tela, tamanho da tela se for necessário pra renderização, define nome, cola o token e automaticamente a TV já aparece o dashboard... dai depois de autenticado, só dar refresh, não precisa necessariamente de timeout como é uma televisão dentro da empresa, mas se o admin clicar em revogar acesso da tv, a conexão cai... se por acaso a conexão cair por algum motivo, não precisa mandar token denovo, só deixar um botãozinho "reconectar".
+3- Em "Meu dashboard", na hora que vai personalizar, ter o dashboard PC, dashboard TV e dashboard MOBILE, poder ser salvo os templates separadamente pra cada dispositivo tem como?

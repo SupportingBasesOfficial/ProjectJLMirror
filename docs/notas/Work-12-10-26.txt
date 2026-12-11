@@ -1,0 +1,4 @@
+Worklist:
+ 1 - garantir método de criação e restauração pra todo tipo de conta, nosso que somos donos da plataforma, Admins, Clientes MSP's, Clientes Monitorados, Login de Modo TV, etc..
+ 2 - polir pagina de visualização dos dispositivos, e layout e posicionamentos dos cards e gráficos de forma customizável..
+ 3 - falando sobre gestão de usuários, quero a possibilidade de ver em "teia", como uma espécie de "arvore genealógica" com TODOS os users/tenants/empresas. adapters se tiverem, dispositivos monitorados, se gerencia próprio adapter ou não, se administra e monitora dispositivos ou não, se é monitorado ou não, enfim, dados necessários entende? precisa ter uma forma bem limpa, mas ao mesmo tempo que apresente todos os dados de forma eficiente caso eu precise.Isso principalmente pra minha conta de Platform Admin, mas seria interessante os demais usuários do sistema que tiverem permissão, poderem ver desta forma também se quiserem né?

@@ -1,0 +1,35 @@
+# 1. Clone o base-template para a pasta do novo projeto
+git clone https://github.com/SupportingBasesOfficial/base-template.git meu-projeto
+cd meu-projeto
+
+# 2. Reinicialize o git (corta o histórico do template)
+rm -rf .git
+git init
+git branch -m main
+
+# 3. Clone o AI-BLACKBOX dentro de .zero-error/
+git clone https://github.com/SupportingBasesOfficial/AI-BLACKBOX.git .zero-error
+
+# 4. Instale dependências do monorepo
+pnpm install
+
+# 5. Instale dependências do black box
+cd .zero-error && npm install && cd ..
+
+# 6. Inicialize o black box (detecta IDE, gera CONSTITUTION.md, rules, hooks, CI)
+pnpm zero-error:init
+#   ↑ se não tiver o script, rode: node .zero-error/init.js
+
+# 7. Siga o SETUP.md do base-template (passos 2-9):
+#    - Editar package.json (name, description, author, repo URL)
+#    - Criar .windsurfrules / .cursorrules específicos do projeto
+#    - Configurar Supabase Cloud (npx supabase link)
+#    - Configurar .env
+#    - Conectar Vercel
+#    - Validar: pnpm check-types && pnpm lint && pnpm test:run
+
+# 8. Primeiro commit
+git add -A
+git commit -m "chore: scaffold inicial — base-template + zero-error black box"
+git remote add origin <url-do-repo>
+git push -u origin main

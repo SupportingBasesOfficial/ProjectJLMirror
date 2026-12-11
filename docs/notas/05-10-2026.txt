@@ -1,0 +1,3 @@
+1º Criar ChangeLog para mudanças e implementações realizadas dentro da JLMirror
+
+tem mais algo no lugar errado (OneDrive\Projects\ReadyJLMirror em vez de C:\Projects\ReadyJLMirror)?

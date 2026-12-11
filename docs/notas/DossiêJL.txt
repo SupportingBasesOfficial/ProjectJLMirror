@@ -1,0 +1,2792 @@
+JLMIRROR — MASTER CANONICAL HANDOFF
+
+Data do estado: 21 de agosto de 2026
+Repositório: SupportingBasesOfficial/ProjectJLMirror
+Regra principal: o repositório é a fonte de verdade.
+
+1. O que você quer construir
+
+O projeto é JLMIRROR, uma plataforma SaaS B2B multi-tenant para monitoramento e operações de TI.
+
+A ambição nunca foi fazer um “painel de Zabbix”, uma integração simples, um MVP descartável ou um CRUD SaaS.
+
+O objetivo é criar uma plataforma que possa crescer para um estado enterprise muito maior sem exigir reescrita estrutural dos fundamentos.
+
+A visão de longo prazo abrange:
+
+Família	Domínios / capacidades
+Gestão da plataforma	Platform Management
+Identidade	Identity
+Organização	Organization & Access
+Monitoramento	Monitoring
+Alertas	Alerting
+Serviços de TI	ITSM
+Automação	Automation
+Infraestrutura	Infrastructure
+Inteligência operacional	AIOps
+Custos	FinOps
+Comercial	Commercial
+Experiência / leitura	Reporting & Experience
+Extensibilidade	Integrations & Extensibility
+Administração privilegiada	Data Administration
+Cross-cutting	Security
+Cross-cutting	Observability
+Cross-cutting	Compliance & Governance
+
+A arquitetura deve ser capaz de crescer em volume, número de tenants, número de integrações, número de células, regiões, providers, workloads e equipes sem transformar o sistema em um emaranhado acoplado.
+
+2. A instrução fundamental que você me deu
+
+A frase que resume a sua expectativa é:
+
+Nível mega-tech 10/10.
+
+Na prática isso significa:
+
+NÃO fazer MVP descartável.
+NÃO simplificar fundações para “entregar rápido”.
+NÃO pular gates.
+NÃO deixar buracos “para resolver depois”
+quando o buraco é estrutural.
+
+
+MAS TAMBÉM:
+
+
+NÃO implementar tudo agora.
+NÃO escolher infraestrutura cedo demais.
+NÃO transformar future-proofing em overengineering.
+
+A filosofia consolidada ficou:
+
+PREPARED FOR EVERYTHING
+≠
+IMPLEMENT EVERYTHING NOW
+
+Ou:
+
+estado futuro máximo
+        ↓
+restringe decisões estruturais de hoje
+
+
+mas
+
+
+implementação de hoje
+        ↓
+continua incremental
+
+A ideia não é construir hoje a infraestrutura de uma empresa com 50 milhões de clientes.
+
+A ideia é não tomar hoje decisões que tornem impossível chegar lá sem reescrever a arquitetura inteira.
+
+3. Minha regra permanente de trabalho com você
+
+Essa talvez seja uma das instruções mais importantes de todas.
+
+Você estabeleceu que:
+
+finding encontrado
+      ↓
+corrigir finding
+      ↓
+NÃO parar
+      ↓
+revisar a classe inteira
+      ↓
+revisar documentos relacionados
+      ↓
+revisar segurança
+      ↓
+revisar recovery
+      ↓
+revisar compatibility
+      ↓
+revisar governance
+      ↓
+revisar OPEN discipline
+      ↓
+procurar a próxima ponta solta
+
+Ou seja:
+
+Nunca corrigir só a linha que o Codex apontou.
+
+Cada finding dispara uma panorâmica do sistema relacionado.
+
+Isso virou uma regra operacional permanente do projeto.
+
+4. Como devo operar no GitHub
+
+Você não quer receber instruções de terminal para fazer trabalho que eu consigo executar diretamente.
+
+A regra operacional é:
+
+GitHub connector diretamente
+↓
+inspecionar
+↓
+editar
+↓
+auditar
+↓
+pedir review
+↓
+tratar findings
+
+Eu não devo te mandar:
+
+git checkout ...
+git commit ...
+git push ...
+
+quando consigo operar pelo GitHub.
+
+Também existem regras rígidas sobre review:
+
+Review N
+deve revisar
+SHA X EXATO
+
+Uma review limpa de:
+
+SHA A
+
+não valida:
+
+SHA B
+
+mesmo que B tenha “só uma correção pequena”.
+
+5. Regra de merge
+
+Merge é um gate separado.
+
+Mesmo quando tudo está limpo:
+
+Codex CLEAN
++
+panorâmica CLEAN
++
+threads resolvidos
++
+mergeable
++
+scope correto
+
+isso significa apenas:
+
+READY FOR MERGE
+
+e não:
+
+AUTHORIZED TO MERGE
+
+Merge exige autorização explícita sua.
+
+A preferência é:
+
+squash merge
+
+preso ao HEAD revisado.
+
+Também não devemos automaticamente apagar a branch.
+
+6. Regra para “Codex respondeu”
+
+Quando você diz:
+
+codex respondeu
+
+minha função não é presumir que veio limpo.
+
+Eu devo verificar:
+
+qual SHA foi revisado?
+qual timestamp?
+qual review?
+existem threads novos?
+qual severidade?
+os threads são realmente novos?
+o comentário foi só 👀?
+foi 👍?
+foi formal review?
+
+Eventual consistency do GitHub também deve ser considerada.
+
+mergeable:false imediatamente depois de writes, por exemplo, não é automaticamente conflito; o GitHub pode estar recalculando.
+
+Da mesma forma:
+
+👀
+≠
+clean
+
+e:
+
+usage-limit message
+≠
+clean
+7. Regra sobre threads antigos
+
+Threads históricos não devem ser resolvidos só porque o texto “parece corrigido”.
+
+O método estabelecido foi:
+
+corrigir
+→ obter review posterior no HEAD correto
+→ fazer panorâmica própria
+→ confirmar que a propriedade está realmente fechada
+→ só então resolver thread
+
+Isso evita esconder um finding antes de validar a correção.
+
+8. Filosofia arquitetural
+
+A arquitetura aceita é modular monolith first, não microservices first.
+
+Bounded context:
+
+≠ microservice
+
+Uma extração de serviço só deve acontecer quando houver justificativa concreta como:
+
+escala independente
+failure isolation
+runtime diferente
+release cadence diferente
+security boundary
+ownership independente
+distribuição/geografia
+
+A regra é:
+
+distribution cost
+precisa ser justificado
+
+Não se extrai serviço “porque enterprise usa microservices”.
+
+9. Provider não é domínio
+
+O provider atual é Zabbix 7.4.
+
+Arquitetura:
+
+Zabbix 7.4
+    ↓
+Zabbix Adapter
+    ↓
+JLMIRROR Canonical Model
+    ↓
+Domains
+
+Nunca:
+
+Zabbix
+↓
+domínio
+
+Logo:
+
+provider identity ≠ platform identity
+provider schema ≠ canonical schema
+provider event ≠ domain event
+provider topology ≠ tenant topology
+
+Adicionar outro provider no futuro não deve exigir reescrever Monitoring, Alerting, ITSM etc.
+
+Provider-native IDs podem existir como external references/evidence, mas não como linguagem ubíqua da plataforma.
+
+10. Hierarquia normativa
+
+A hierarquia que construímos é:
+
+1. Product / Requirements / invariants
+2. Security / Quality
+3. ADRs / contracts
+4. System / Data / Platform design
+5. Implementation
+
+Uma camada inferior não pode reinterpretar silenciosamente uma camada superior.
+
+Se Phase 13 descobrir que algo aceito em Phase 09 está errado:
+
+NÃO:
+Phase 13 redefine
+
+
+SIM:
+abre correção
+na autoridade que possui a decisão
+
+Framework, cloud, SDK e implementação são subordinados à arquitetura.
+
+11. Estado futuro não define tecnologia prematuramente
+
+Nós deliberadamente deixamos várias decisões OPEN.
+
+Exemplo:
+
+“precisamos de event broker”
+
+não significa:
+
+Kafka
+
+Da mesma forma:
+
+cache
+≠ Redis automaticamente
+
+
+object store
+≠ S3 automaticamente
+
+
+KMS
+≠ AWS KMS automaticamente
+
+
+orchestrator
+≠ Kubernetes automaticamente
+
+
+telemetry
+≠ ClickHouse automaticamente
+
+Primeiro definimos:
+
+propriedade
+contrato
+failure semantics
+security
+recovery
+capacity evidence
+
+Depois escolhemos tecnologia.
+
+12. Foundation — PR #1
+
+O primeiro baseline canônico foi criado do zero, sem depender de implementações históricas.
+
+PR #1:
+
+docs: establish canonical JLMIRROR product and engineering baseline
+
+Merge:
+
+82efba8a3f1db035797ba123d21d8bd5ecc5285c
+
+Ele criou governance, Product, requisitos, domínios, qualidade, segurança e threat model como fundação da arquitetura.
+
+A regra central já aparecia ali:
+
+repository = source of truth
+
+
+requirements/invariants/security
+antes de
+architecture/technology
+13. PR #2 — Architecture / ADR baseline
+
+O segundo estágio definiu o estilo arquitetural.
+
+Squash aceito:
+
+39e009235ca98857509599e2216e9a98e2fe47a9
+
+Decisões centrais:
+
+Tema	Direção
+Arquitetura	modular monolith + workers
+Topologia	Control Plane + Data Plane cells
+Tenant	logical identity independente da placement
+Browser	BFF confidential-session boundary
+Transaction	application-owned
+Async	outbox + at-least-once
+Jobs	durable + idempotent
+Realtime	WebSocket inicialmente
+Providers	adapters
+Secrets	dedicated secret/KMS boundary
+Runtime	general-purpose execution
+Scaling	cells + selective extraction
+Recovery	multi-scope tested recovery
+14. PR #3 — System/Data hardening
+
+Squash aceito:
+
+67fbd78b9f3af469e669a67a9bf0f003cffdecd4
+
+Esse trabalho transformou princípios em mecânica concreta.
+
+Entraram, entre outras coisas:
+
+TenantContext
+trusted placement
+RLS
+pooled tenant rows with tenant_id
+composite tenant foreign keys
+transaction boundaries
+outbox
+inbox
+durable jobs
+realtime revocation
+provider callback trust
+relocation fencing
+PITR/recovery
+artifact lifecycle
+telemetry separation
+15. Gate A — PR #4
+
+Squash:
+
+9ee612f317c42c651a989c0c240f8b3fd43118b0
+
+Gate A promoveu para autoridade aceita:
+
+Product
+Requirements
+Domains
+Quality
+Security
+Architecture
+ADR-001..020
+
+Também fechou ownership de dois pontos importantes:
+
+Monitoring
+→ customer monitoring telemetry/history semantics
+
+
+Compliance & Governance
+→ immutable accountability/audit evidence authority
+16. Gate B — PR #5
+
+Squash:
+
+353b1aa5809c43b00f4db4939b9c101d1da51a49
+
+Gate B aceitou formalmente:
+
+docs/07-system-design/*
+docs/08-data/*
+
+A partir desse ponto ficaram normativas propriedades como:
+
+trusted tenant placement
+server-side authorization
+RLS
+app-owned transactions
+outbox/inbox
+realtime freshness
+provider callback boundaries
+telemetry identity/order
+(R,F] recovery
+artifact fencing
+relocation fencing
+
+E só então Phase 09 pôde começar.
+
+17. Invariantes de tenant
+
+Tenant isolation é uma invariante, não uma feature.
+
+Conceito:
+
+logical tenant identity
+       ≠
+physical placement
+
+Fluxo:
+
+Tenant
+  ↓
+Placement authority
+  ↓
+Cell / DB
+  ↓
+TenantContext
+  ↓
+authorization / isolation
+
+O browser, message payload, provider ou worker não escolhe a placement autoritativa.
+
+Uma relocação não muda tenant_id.
+
+18. Autorização
+
+Modelo:
+
+Identity
+  ↓
+Membership
+  ↓
+Roles
+  ↓
+Permissions
+  ↓
+Scope
+  ↓
+Resource
+
+Regra crucial:
+
+valid JWT
+≠
+current authorization
+
+Da mesma forma:
+
+socket aberto
+≠
+current authorization
+
+
+job criado ontem
+≠
+current authorization hoje
+
+Revogação precisa funcionar durante a vida de recursos long-lived.
+
+19. Browser/BFF
+
+Para first-party browser:
+
+Browser JS
+    ↓
+BFF
+    ↓
+Platform API
+
+O BFF é um confidential-session boundary.
+
+Long-lived access/refresh credentials não são deliberadamente entregues ao JavaScript.
+
+Mas:
+
+BFF security
+≠
+API can trust everything from BFF
+
+A API continua independentemente secured.
+
+20. PostgreSQL e truth
+
+PostgreSQL é a verdade transacional do negócio.
+
+Não significa que todo byte da plataforma tenha que morar em PostgreSQL.
+
+Separação aceita:
+
+transactional business truth
+    → PostgreSQL
+
+
+high-volume telemetry
+    → specialized plane possible
+
+
+artifacts
+    → object storage class
+
+
+cache/fanout
+    → derived/ephemeral unless explicitly classified
+
+
+audit
+    → protected accountability authority
+21. Transaction law
+
+Não manter uma ordinary DB transaction aberta durante chamada externa.
+
+Padrão:
+
+BEGIN
+domain mutation
+audit intent/evidence
+outbox
+COMMIT
+
+
+depois:
+external interaction
+
+Cross-authority long-running work:
+
+saga
+process manager
+operation state
+reconciliation
+
+Não distributed ACID por default.
+
+22. Recovery law
+
+Talvez a regra mais transversal de todo o sistema:
+
+uncertainty != absence
+
+E:
+
+missing restored state
+!=
+never happened
+
+O modelo é:
+
+restore point R
+current/fence F
+
+
+(R,F]
+=
+intervalo cuja evidence pode ter sobrevivido
+fora do snapshot restaurado
+
+Antes de reativar autoridade/effects, (R,F] precisa ser reconciliado.
+
+Isso vale para:
+
+idempotency
+outbox
+inbox
+replay
+provider effects
+webhooks
+artifacts
+authorization
+producer generations
+erasure
+legal hold
+audit
+23. Phase 09 — API & Contracts
+
+PR #6.
+
+Final reviewed HEAD:
+
+df3167d9903606aa7c8591d19e7c7b2d61c87164
+
+Review 16:
+
+CLEAN
+
+Threads:
+
+37 / 37 resolved
+
+Squash em main:
+
+2473fed362ea5040d613146d42056dd7ab1e2eb2
+
+Phase 09 está oficialmente aceita. O próprio PR registra que Review 16 e a panorâmica independente terminaram limpas.
+
+Os 17 documentos foram:
+
+Documento
+api-contract-validation-matrix.md
+api-contracts-overview.md
+authentication-authorization-and-tenant-context.md
+browser-bff-and-realtime-admission.md
+collections-filtering-pagination-and-bulk.md
+compatibility-versioning-and-deprecation.md
+contract-governance-openapi-and-testing.md
+domain-api-surface-map.md
+endpoint-contract-template.md
+http-message-framing-and-canonicalization.md
+idempotency-concurrency-and-mutations.md
+long-running-operations-and-artifacts.md
+phase-09-open-decisions.md
+provider-callback-and-ingress-contracts.md
+representation-and-resource-conventions.md
+request-response-errors-and-observability.md
+surface-routing-and-resource-identity.md
+24. Phase 09 — superfícies
+
+Direções definidas:
+
+/api/v1
+/bff/v1
+/realtime/v1
+/callbacks/v1
+/public/v1
+
+Tenant API:
+
+/api/v1/tenants/{tenant_id}/...
+
+Platform:
+
+/api/v1/platform/...
+
+Self:
+
+/api/v1/me/...
+
+BFF tenant:
+
+/bff/v1/tenants/{tenant_id}/...
+
+Physical cell/schema/database/provider identity não aparece como recurso público.
+
+25. Canonical HTTP
+
+Uma das propriedades mais endurecidas da Phase 09:
+
+ONE WIRE REQUEST
+=
+ONE CANONICAL MEANING
+
+Pipeline conceitual:
+
+connection/protocol admission
+→ framing
+→ header cardinality
+→ method
+→ canonical path/query
+→ trusted proxy normalization
+→ body bounds
+→ canonical request envelope
+→ surface auth/placement/etc
+→ canonical structured entity
+→ validation/auth/idempotency/use case
+
+Proteções incluem:
+
+CL/TE ambiguity
+differing Content-Length
+malformed chunking
+unsafe protocol translation
+duplicate singleton headers
+method overrides
+trailers
+Host/:authority
+double decode
+encoded separators
+dot segments
+Unicode ambiguity
+duplicate query keys
+JSON duplicate member names
+multipart aliasing
+26. Connection retirement
+
+Quando existe framing unsafe/ambiguous:
+
+reject
++
+não reutilizar conexão
+
+Se bytes remanescentes não podem ser delimitados seguramente:
+
+retire/close client connection
++
+retire backend pooled connection
+
+Isso previne request smuggling/desynchronization.
+
+27. Canonical structured request entity
+
+JSON:
+
+duplicate members → reject
+alias collisions → reject
+first/last wins → prohibited
+
+Multipart:
+
+deterministic boundary
+bounded nesting
+singleton names explicit
+duplicate singleton part → reject
+conflicting metadata → reject
+
+A structured entity é criada uma vez.
+
+Depois:
+
+validation
+authorization
+idempotency
+callback replay
+domain mapping
+
+consomem essa mesma autoridade.
+
+Raw bytes podem existir para assinatura/audit, mas não viram um segundo semantic parser.
+
+28. API idempotency
+
+Identidade:
+
+trusted scope
++
+Idempotency-Key
+
+Contrato:
+
+atomic create-or-observe
+one logical executor
+canonical semantic fingerprint
+same key + different fingerprint → conflict
+in-progress → deterministic 409/202 profile
+completed → replay durable result
+
+Nunca:
+
+check
+then
+insert
+29. Recovery de idempotência
+
+Restore não pode fazer:
+
+claim/result/tombstone disappeared
+        ↓
+“never executed”
+        ↓
+execute again
+
+Missing recovered idempotency state é:
+
+recovery uncertainty
+
+até (R,F] provar elegibilidade.
+
+30. Provider callback canonical flow
+
+Contrato final:
+
+network/protocol admission
+→ canonical HTTP
+→ hard raw-byte bound
+→ exact raw representation
+→ trusted integration lookup
+→ provider authenticator
+→ authenticated freshness evidence
+→ bounded canonical structured entity
+→ trusted replay identity
+→ atomic create-or-observe
+→ durable inbox/work/effect responsibility
+→ one logical executor
+→ domain mapping
+→ acknowledgement only after durable responsibility
+
+Freshness:
+
+timestamp within window
+
+não basta.
+
+Ela precisa estar:
+
+authenticator-bound
+
+ou vir de trusted protocol metadata.
+
+31. Callback ambiguity
+
+Se o external effect pode ter acontecido mas outcome ainda não foi durably persisted:
+
+DO NOT RETRY EFFECT
+
+Estado:
+
+reconciliation_required
+
+Reboot, lease expiry, timeout ou redelivery não criam nova permissão.
+
+32. Realtime admission — Phase 09
+
+Ticket BFF-minted:
+
+short-lived
+single-use
+expected Origin
+current session
+current tenant authority
+current placement generation
+shared atomic single-winner consume
+
+Consume acontece antes do 101.
+
+Se consume ocorreu e o 101 falhou:
+
+ticket permanece burned
+33. Realtime subscription authority
+
+Uma conexão estabelecida não congela autoridade.
+
+Durante a vida da subscription:
+
+session revoked
+membership revoked
+permission removed
+tenant suspended
+placement generation retired
+
+devem retirar protected delivery dentro da policy aceita.
+
+socket open
+≠
+permission forever
+34. Phase 09 × Phase 10 realtime boundary
+
+Phase 09 possui:
+
+connection admission
+subscription authority
+current authorization
+active invalidation
+placement retirement
+
+Phase 10 possui:
+
+subscribe representation
+ack representation
+event representation
+resync representation
+message protocol/version
+sequence/delivery mechanics
+
+Phase 10 não pode enfraquecer Phase 09.
+
+35. Cursor
+
+opaque não significa confidencial.
+
+Protected cursor state usa:
+
+server-side handle
+
+ou:
+
+confidentiality + integrity envelope
+
+Reusable protected cursor não deve ficar casualmente em browser history/query string.
+
+Cada page request reestabelece current authorization.
+
+36. Response headers
+
+Phase 09 criou:
+
+response_header_profile
+response_header_serialization_owner
+
+Proteções:
+
+CRLF/control rejection
+cardinality
+safe URI construction
+Location/Link validation
+Content-Disposition safety
+no conflicting singleton values
+37. Artifacts
+
+Perfis:
+
+opaque_download
+safe_inline
+active_inline_isolated
+
+Unknown/untrusted/browser-active:
+
+opaque download by default
+
+Active inline só se Product justificar e em origem isolada, sem ambient API/BFF credentials ou DOM/service-worker trust da aplicação.
+
+38. Artifact delivery fencing
+
+Artifact tem identidades/generations separadas:
+
+stable artifact identity
+lifecycle generation
+delivery generation
+governance generation
+
+Delivery só libera current READY object/current generation.
+
+Deletion avança generation antes de cleanup.
+
+Stale worker não pode finalizar conteúdo antigo.
+
+39. Artifact active stream
+
+Protected stream precisa de lease/authority antes do primeiro byte.
+
+Revocation precisa poder impedir continuidade.
+
+Erasure deve contabilizar streams antigos.
+
+40. Archives e parsers
+
+Archive:
+
+canonical member identity
+no path traversal
+no zip-slip
+no aliases/collisions
+no dangerous links/devices
+no overwrite after scan
+scanner and consumer see same bytes
+
+Parser:
+
+isolated
+least privilege
+no ordinary BFF/API secrets
+restricted egress
+CPU/memory/time bounds
+decompressed-size bounds
+nesting/member/output bounds
+41. XML
+
+Default:
+
+DTD declaration rejected
+external entities disabled
+parameter entities disabled
+XInclude disabled
+external schema disabled
+external stylesheet disabled
+network/file resolution absent
+
+Não apenas “XXE protections as applicable”.
+
+42. Phase 09 Review history
+
+O hardening da Phase 09 foi extremamente profundo.
+
+Review	Finding principal
+1	placement/auth ordering, one-time secret replay, cache contract
+2	request validation ordering, secret recovery authority, cache compatibility
+3	browser-active artifact/XSS
+4	cursor confidentiality, safe filename, XML
+5	HTTP framing, path, query, browser cursor transport, DTD, archive collision
+6	connection retirement, query multiplicity, response headers
+7	canonical structured body, governed response headers
+8	callback replay canonical entity, validation evidence
+9	callback freshness binding, atomic durable replay
+10	post-effect crash ambiguity, replay retention/ack durability
+11	full idempotency manifest, callback freshness source/window
+12	idempotency PITR, callback replay PITR
+13	realtime replay governance metadata
+14	subscription freshness after admission
+15	Phase09/10 authority ownership, post-sub session revocation, premature protocol_version
+16	CLEAN
+
+Resultado:
+
+37 / 37 threads resolved
+43. Phase 10 — Events / Async Contracts
+
+PR #7.
+
+Base:
+
+2473fed362ea5040d613146d42056dd7ab1e2eb2
+
+Final HEAD:
+
+91949d6e6c31d4e56491b93b205fc2b259e2b4f1
+
+Final Codex result:
+
+Didn't find any major issues.
+Reviewed commit: 91949d6e6c
+
+Squash aceito:
+
+897d388cfca7417a2d128e1c251ae0a49590cc5f
+
+O PR está fechado/mergeado, com 26 commits no branch de review, 13 documentos e 5.248 adições.
+
+44. Os 13 documentos da Phase 10
+Documento
+event-contracts-overview.md
+message-envelope-and-classes.md
+publication-outbox-and-producer-authority.md
+delivery-ack-retry-and-quarantine.md
+consumer-inbox-idempotency-and-effects.md
+ordering-sequencing-and-replay.md
+realtime-subscription-and-message-protocol.md
+outbound-webhook-delivery-contracts.md
+security-tenant-context-and-data-classification.md
+recovery-retention-and-reconciliation.md
+schema-evolution-compatibility-and-governance.md
+event-contract-validation-matrix.md
+phase-10-open-decisions.md
+45. Message classes
+
+Phase 10 separa:
+
+domain_event
+integration_event
+job_command
+process_signal
+realtime_projection
+outbound_webhook_delivery
+
+Semântica:
+
+fact
+≠
+command
+≠
+projection
+
+Queue/topic não define significado.
+
+46. Message identity
+
+Envelope lógico:
+
+message_id
+message_class
+contract_name
+contract_version
+producer
+producer_generation
+tenant_id
+subject
+occurred_at / created_at
+correlation_id
+causation_id
+trace_context
+ordering metadata
+data_classification
+payload
+
+Transport/vendor não define semantic identity.
+
+47. Outbox
+
+Regra:
+
+authoritative mutation
++
+required publication evidence
+=
+same transaction
+
+Dispatcher:
+
+pode retry publication
+NÃO pode reconstruir/reinterpretar fact
+
+Broker accepted + ACK lost:
+
+retry SAME logical message_id
+48. At-least-once
+
+Default:
+
+AT LEAST ONCE
+
+Broker transactions/exactly-once feature:
+
+≠ exactly-once business effect
+
+Business effect precisa provar sua própria semântica.
+
+49. Consumer inbox
+
+Canonical identity:
+
+(
+  consumer_contract,
+  message_identity_scope,
+  message_id
+)
+
+Scope é trusted/server-derived.
+
+Payload não escolhe scope.
+
+50. Message equivalence
+
+Finding importante da Review 2 da Phase 10:
+
+same scoped message_id
++
+different immutable content
+
+não pode ser tratado como ordinary duplicate.
+
+Precisa virar:
+
+identity_conflict
+integrity failure
+quarantine/fail closed
+
+Por isso o consumer deve preservar evidência suficiente para provar equivalência:
+
+canonical fingerprint
+ou
+retained immutable canonical evidence
+ou
+equivalent governed comparison authority
+
+durante o horizonte de dedup/redelivery/replay/recovery.
+
+51. Consumer local effect
+
+Quando receipt e effect são co-resident:
+
+BEGIN
+inbox admission
+effect
+audit/outbox/result
+completed receipt
+COMMIT
+
+Crash:
+
+before commit
+→ neither completed
+
+
+after commit
+→ both durable
+52. Cross-authority effect
+
+Quando inbox e effect não compartilham transaction authority:
+
+stable operation_id
++
+discoverable outcome
++
+reconciliation
+
+Nunca:
+
+receipt-complete-first
+
+nem:
+
+effect-first-and-hope
+53. ACK boundary
+
+Broker ACK/checkpoint:
+
+somente depois
+de durable responsibility
+
+Não após:
+
+“recebi na memória”
+54. Retry / quarantine
+
+Failure classes distinguem, entre outras:
+
+transient
+throttled
+permanent
+ambiguous
+recovery-blocked
+
+Retry:
+
+bounded
+backoff
+jitter
+budgeted
+isolated
+
+Poison/unsupported:
+
+quarantine
+
+DLQ do broker não é automaticamente platform process truth.
+
+55. Ordering
+
+Default:
+
+NO GLOBAL ORDER
+
+Ordering é:
+
+opt-in
+scoped
+smallest logical boundary
+
+Sequence:
+
+≠ dedup identity
+
+Physical partition:
+
+≠ canonical ordering identity
+56. Replay
+
+Replay é operação privilegiada.
+
+Ele:
+
+preserva historical message identity
+não desliga production dedup
+não repete irreversible effect
+
+Projection rebuild:
+
+isolated target/generation
+57. Realtime Phase 10
+
+Phase 10 finalmente introduz o seu próprio:
+
+protocol_version
+
+porque aqui ele realmente significa message/subscription protocol version.
+
+Representações:
+
+subscribe
+ack
+event
+resync_required
+
+Resume/cursor não é autorização.
+
+58. Outbound webhooks
+
+Product-gated.
+
+Internal event:
+
+≠ automatic external webhook
+
+Precisa de Product/security/data approval.
+
+Proteções:
+
+SSRF
+destination validation
+redirect control
+timeouts
+bounds
+signing/authentication
+freshness
+tenant disclosure scope
+retry isolation
+59. Webhook delivery identity
+
+Review 1 da Phase 10 encontrou:
+
+delivery ID namespace
+semantic freeze
+destination generation
+
+Contrato final:
+
+one webhook_delivery_id
+=
+one immutable external semantic obligation
+
+Retry do mesmo ID preserva:
+
+contract/version
+source event
+tenant/subscription scope
+semantic payload
+destination configuration generation
+60. Webhook destination generation
+
+Uma delivery obligation é vinculada à configuração autorizada no momento da criação.
+
+Se endpoint muda:
+
+NÃO retarget silently
+
+A entrega antiga:
+
+cancel/fence
+ou
+quarantine
+
+Novo envio deliberado:
+
+NEW delivery_id
++
+new destination generation
++
+causation
+61. Phase 10 review evidence
+
+Review 1 encontrou:
+
+P1 destination generation
+P1 semantic freeze
+P2 delivery-ID namespace
+
+Review 2 encontrou:
+
+P2 require durable evidence
+for same-ID content equivalence
+
+Todos os 4 threads ficaram resolvidos antes do merge.
+
+Final HEAD 91949d6e... recebeu clean review.
+
+62. Phase 10 OPENs
+
+A Phase 10 mantém 28 famílias deliberadamente abertas.
+
+ID	Tema
+OPEN-EVT-001	broker / queue / pub-sub
+002	serialization / schema
+003	schema registry/catalog
+004	contract-version syntax
+005	queue/topic topology
+006	partition count/key
+007	retry/backoff/jitter numerics
+008	broker ACK/lease primitives
+009	quarantine/DLQ implementation
+010	message/batch limits
+011	inbox/dedup store + retention
+012	outbox dispatcher
+013	producer/source generation encoding
+014	replay/history storage
+015	upcaster/historical reader
+016	service-to-broker auth
+017	message encryption/KMS
+018	trace propagation
+019	realtime tuning
+020	realtime resume/cursor
+021	outbound webhook Product scope
+022	webhook signing/auth profile
+023	webhook retry/ID/destination generation
+024	webhook egress/SSRF
+025	recovery generation/reconciliation tooling
+026	retention/replay/quarantine numerics
+027	cross-region/residency
+028	support/deprecation durations
+
+OPEN não significa “esquecido”.
+
+OPEN significa:
+
+a propriedade está definida
+mas o mecanismo/número/vendor
+ainda exige evidência
+63. Roadmap pós-Phase-10
+
+Depois da Phase 10 percebemos que ainda não era correto começar implementação.
+
+Por isso foi criado um roadmap normativo separado.
+
+PR #8:
+
+docs: formalize post-Phase 10 roadmap and implementation gates
+
+Final reviewed HEAD:
+
+a5bcc031b9dc2299e92471d2213e1fee7e973b7a
+
+Squash em main:
+
+6d8550b67ddeb6ca1ecac71df36a1185cd3b3c92
+
+O PR adicionou exatamente um documento com 754 linhas.
+
+64. Sequência normativa pós-Phase-10
+
+Essa é a ordem aceita:
+
+ACCEPTED PHASE 10
+        ↓
+ACCEPTED POST-PHASE-10 ROADMAP
+        ↓
+PHASE 11 — Reliability & Resilience
+        ↓
+PHASE 12 — Observability & SRE
+        ↓
+PHASE 13 — Platform & Runtime
+        ↓
+PHASE 14 — Deployment, Release & Software Supply Chain
+        ↓
+PHASE 15 — Operations, Recovery & Incident Readiness
+        ↓
+IMPLEMENTATION READINESS GATE
+        ↓
+IMPLEMENTATION MAY BEGIN
+
+O roadmap explicitamente proíbe iniciar todas ao mesmo tempo.
+
+65. Overlays obrigatórios
+
+Todas as Phases 11–15 têm três overlays transversais:
+
+Security / Privacy
+
+
+Capacity / Performance / Cost
+
+
+Verification / Assurance
+
+Security não é uma Phase final.
+
+Recovery também não é uma Phase final.
+
+Eles atravessam todas.
+
+66. Recovery continua transversal
+
+Roadmap:
+
+Phase 11
+→ failure / ambiguity / safe resumption
+
+
+Phase 12
+→ observe recovery evidence
+
+
+Phase 13
+→ runtime generations / fencing
+
+
+Phase 14
+→ rollout / rollback / forward recovery
+
+
+Phase 15
+→ execute privileged recovery
+
+
+Implementation Readiness
+→ prove no gap remains
+67. Artifact pattern obrigatório por Phase
+
+Toda Phase 11–15 precisa produzir enforcement-oriented artifacts.
+
+Não basta “overview bonito”.
+
+Precisa materializar:
+
+semantics
+ownership
+profiles
+security/privacy
+recovery
+capacity
+compatibility
+validation
+fault vectors
+blockers
+evidence
+OPEN registry
+traceability
+
+not_applicable não pode ser usado para eliminar uma categoria inteira.
+
+68. AI-BLACKBOX
+
+AI-BLACKBOX foi aceito apenas como ferramenta subordinada:
+
+diagnostic
+red-team
+evidence aid
+
+Nunca:
+
+normative authority
+approval
+waiver
+vote
+veto
+security authority
+
+AI output não fecha gate sozinho.
+
+69. Phase 11 — Reliability & Resilience
+
+Phase 11 já começou como design proposto.
+
+PR #9:
+
+docs: establish Phase 11 reliability and resilience baseline
+
+Branch:
+
+design/phase-11-reliability-resilience
+
+Estado atual:
+
+OPEN
+DRAFT
+MERGEABLE
+
+HEAD:
+
+ccfa6a23a07e9d33d3d0d9720d4a867f3c2aa306
+
+Base:
+
+main@6d8550b67ddeb6ca1ecac71df36a1185cd3b3c92
+
+Package atual:
+
+28 commits
+13 docs
+2,499 additions
+0 deletions
+70. Os 13 documentos da Phase 11
+Arquivo
+01-reliability-resilience-overview.md
+02-capability-dependency-criticality.md
+03-failure-degradation-profiles.md
+04-timeout-retry-circuit-bulkhead-backpressure.md
+05-overload-backlog-and-workload-isolation.md
+06-ambiguity-reconciliation-and-recovery-continuity.md
+07-capability-resilience-profiles.md
+08-reliability-semantic-manifest.md
+09-reliability-validation-and-fault-matrix.md
+10-compatibility-and-change-classification.md
+11-traceability-and-evidence.md
+12-phase-11-open-decisions-and-blockers.md
+13-security-privacy-threat-model-delta.md
+71. Phase 11 — estado de cobertura
+
+Hoje o pacote declara:
+
+20 capability/dependency profiles
+92 canonical profile failure-class bindings
+102 deterministic failure/state → degradation cases
+92 failure-class → fault-vector bindings
+10 retry policies
+6 circuit policies
+41 fault vectors
+26 reliability blockers
+30 OPEN decisions
+11 threat-model delta threats
+72. Criticality classes da Phase 11
+
+A Phase 11 não usa um simples “critical/non-critical”.
+
+Classes:
+
+authority_critical
+transactional_truth_critical
+continuity_critical
+durable_progress_critical
+derived_reconstructable
+optional_isolated
+
+Exemplo importante:
+
+algo armazenado em cache
+
+não implica:
+
+derived
+
+Replay/dedup/equivalence evidence pode estar em tecnologia com TTL mas ainda ser:
+
+continuity_critical
+73. Os 20 perfis atuais da Phase 11
+rel.control-plane-placement@1
+rel.cell-transactional-store@1
+rel.security-session-authority@1
+rel.placement-reference-cache@1
+rel.performance-cache@1
+rel.replay-consume-state@1
+rel.secret-key-authority@1
+rel.configuration-authority@1
+rel.outbox-publication@1
+rel.broker-job-transport@1
+rel.consumer-inbox-effect@1
+rel.external-provider@1
+rel.realtime-fanout@1
+rel.webhook-delivery@1
+rel.telemetry-plane@1
+rel.customer-telemetry-acceptance@1
+rel.mandatory-audit-plane@1
+rel.artifact-storage@1
+rel.reporting-derived@1
+rel.privileged-operations@1
+74. Canonical failure taxonomy da Phase 11
+unavailable
+slow_or_timed_out
+throttled
+saturated
+partitioned
+stale
+duplicate
+identity_conflict
+out_of_order_or_gap
+contract_permanent
+policy_denied
+poison_or_unknown
+external_outcome_ambiguous
+recovery_continuity_blocked
+compromised_or_untrusted
+governance_blocked
+
+unknown:
+
+SHALL NOT
+→ transient_retryable
+75. Canonical degradation modes
+fail_closed
+fail_fast
+stale_tolerant
+queued_or_deferred
+shed_or_reject
+reconciliation_blocked
+resync_required
+capability_unavailable
+
+Degradation é monotonicamente segura:
+
+menos evidence
+NUNCA
+→ mais authority
+76. Trust failures não curam por circuit breaker
+
+Finding importante da Phase 11:
+
+compromised_or_untrusted
+
+não deve entrar em:
+
+ordinary circuit health
+half-open probing
+successful probe
+automatic re-enable
+
+Trust restoration exige:
+
+independently accountable authority
++
+accepted evidence
+
+Reachability não restaura trust.
+
+77. Durable customer telemetry
+
+Foi necessário separar três classes:
+
+optional operational telemetry
+
+
+durably accepted customer monitoring telemetry
+
+
+mandatory audit
+
+Customer observation aceita duravelmente não pode depois ser tratada como “optional telemetry” e descartada sob overload.
+
+Modelo:
+
+pre-acceptance saturation
+→ shed_or_reject
+→ NO ACK
+
+
+post-acceptance saturation
+→ queued_or_deferred
+→ preserve projection obligation
+78. Overload classification
+
+Panorâmica posterior encontrou risco de classificar custo/workload antes da interpretação canônica.
+
+Regra atual:
+
+unvalidated payload
+aliases
+duplicates
+malformed encoding
+
+não podem selecionar:
+
+cheaper budget
+different tenant
+privileged workload
+larger scope
+
+Pre-validation conservative budget pode existir, mas antes de effect:
+
+canonical classification
+→ upgrade budget
+ou
+reject
+79. Blocker waiver proibido
+
+Foi encontrada uma brecha na evidence schema que permitia:
+
+waived
+
+O roadmap não concede generic waiver authority.
+
+Agora dispositions são somente:
+
+satisfied
+open
+no_applicable_case
+
+no_applicable_case precisa de evidência.
+
+80. Phase 11 Review history
+
+O PR #9 registra:
+
+Review	Resultado
+1	4 P1 + 3 P2
+2	2 P1 + 3 P2
+3	2 P1 + 2 P2
+4	4 P1 + 1 P2
+5	1 P1 + 1 P2
+6	2 P1 + 1 P2
+7	1 P2
+8	1 P2
+9	1 P1 + 2 P2
+10	2 P2
+11	1 P1 + 1 P2
+12	ainda não concluída por usage limits
+
+Além disso, após Review 11, a panorâmica independente encontrou e corrigiu 3 P2 adicionais: blocker waiver, pre-canonical admission/cost ambiguity e ausência de propagação desses casos para fault/security/compatibility governance.
+
+Existem atualmente:
+
+35 historical Codex review threads
+
+mantidos abertos até uma clean exact-final-HEAD revalidation.
+
+81. Phase 11 está BLOQUEADA por upstream correction
+
+Isto é essencial.
+
+PR #9 diz explicitamente:
+
+Phase 11 design hardening MAY continue
+
+
+BUT
+
+
+Phase 11 SHALL NOT
+be accepted or merged
+before PR #10
+is accepted and merged.
+82. Por que surgiu o PR #10
+
+Depois de Phase 10 ser aceita, a panorâmica sobre o finding de message equivalence percebeu que havia uma dimensão de segurança/confidencialidade ainda subespecificada.
+
+Sabíamos que precisávamos armazenar evidence para provar:
+
+same message ID
+=
+same immutable semantic content
+
+Mas um simples digest também pode vazar informação.
+
+Exemplo conceitual:
+
+payload low entropy
+→ unsalted plain hash
+→ offline dictionary attack
+→ source value recovered
+
+Logo:
+
+hash
+≠ automatically safe metadata
+83. PR #10 — corrective security gate
+
+PR:
+
+docs: harden Phase 10 message equivalence evidence security
+
+Branch:
+
+fix/post-phase-10-message-equivalence-security
+
+HEAD:
+
+e40385c39a589b1182b5572129e634e8840a3d62
+
+Base:
+
+main@6d8550b67ddeb6ca1ecac71df36a1185cd3b3c92
+
+Estado:
+
+OPEN
+MERGEABLE
+
+Delta:
+
+6 commits
+5 Phase 10 documents
+214 additions
+38 deletions
+84. Os 5 arquivos do PR #10
+security-tenant-context-and-data-classification.md
+event-contract-validation-matrix.md
+schema-evolution-compatibility-and-governance.md
+recovery-retention-and-reconciliation.md
+phase-10-open-decisions.md
+
+Nenhum Product scope ou vendor foi introduzido.
+
+85. Message-equivalence evidence security
+
+A correção #10 fixa que:
+
+same trusted scoped message_id
+
+é duplicate legítimo somente quando evidence prova:
+
+same immutable semantic message
+
+A comparação usa a mesma canonical structured interpretation do contrato protegido.
+
+86. Fingerprint confidentiality
+
+Mechanisms permitidos podem incluir:
+
+collision-resistant fingerprint
+authenticated digest / MAC
+protected retained canonical evidence
+other reviewed equivalent
+
+Mas low-entropy confidential content pode exigir mecanismo keyed/protected.
+
+Não devemos transformar fingerprint em:
+
+cross-tenant correlation oracle
+reverse lookup
+public identity
+authorization token
+routing authority
+ordering authority
+bearer capability
+87. Comparison profile/version
+
+Canonicalization e parser podem evoluir.
+
+Por isso evidence precisa conhecer algo equivalente a:
+
+comparison_profile
+comparison_profile_version
+
+para que o significado de igualdade histórica permaneça verificável.
+
+Novo parser não pode reinterpretar fingerprint antigo sem governance.
+
+88. Verifier/key lifecycle
+
+Se a evidence é keyed:
+
+key rotation
+
+não pode destruir a capacidade de validar duplicates ainda elegíveis.
+
+Antes de aposentar verifier:
+
+historical verification remains
+
+ou:
+
+equality-preserving governed migration completes
+
+Se verifier desaparece:
+
+unknown equivalence
+
+não pode virar:
+
+duplicate success
+
+nem:
+
+effect eligibility
+
+Fail closed.
+
+89. PR #10 — Codex quota
+
+Tentativas de Codex review foram bloqueadas por usage limit.
+
+Importante:
+
+quota error
+≠
+clean review
+
+O próprio PR registra que uma panorâmica manual exact-HEAD foi feita e não encontrou P0/P1/P2 material no HEAD atual.
+
+Mas merge continua separadamente authorization-gated.
+
+90. PR #11 — segundo corretivo paralelo
+
+Existe também agora:
+
+PR #11
+docs: harden async message equivalence evidence security
+
+Branch:
+
+docs/post-phase-10-message-equivalence-hardening
+
+HEAD:
+
+d4bf81ef4cb11766563a55826fcf91ec4bb07a2e
+
+Estado:
+
+OPEN
+MERGEABLE
+
+Scope:
+
+1 file
+security-tenant-context-and-data-classification.md
+
+38 additions / 2 deletions.
+
+91. Bifurcação atual PR #10 × PR #11
+
+Esse é um ponto importante do estado vivo.
+
+PR #10 contém:
+
+security doc
++
+validation
++
+compatibility
++
+recovery
++
+OPEN governance
+
+PR #11 contém:
+
+security doc only
+
+e ambos partem do mesmo main@6d8550....
+
+Portanto eles se sobrepõem.
+
+Eles não devem ser mergeados cegamente um depois do outro.
+
+A leitura operacional mais segura neste momento é:
+
+PR #10 = corrective gate transversal mais completo
+
+
+PR #11 = correção estreita/alternativa sobre subconjunto do mesmo problema
+
+Além disso, o próprio PR #9 já declara PR #10 como o upstream corrective gate requerido.
+
+Então, minha recomendação atual — ainda não uma decisão mergeada — é tratar #10 como candidato canônico e #11 como potencialmente superseded, depois de comparar se #11 contém alguma frase/propriedade que ainda não exista em #10.
+
+Não fecharia nem mergearia nenhum dos dois silenciosamente.
+
+92. Estado exato do main
+
+O último baseline aceito em main é:
+
+6d8550b67ddeb6ca1ecac71df36a1185cd3b3c92
+
+Ele contém:
+
+accepted Phase 09
+accepted Phase 10
+accepted post-Phase-10 roadmap
+
+Mas não contém ainda PR #10/#11 nem Phase 11.
+
+93. Phase 11 OPEN register
+
+Hoje existem 30 OPENs classificados.
+
+Classes possíveis:
+
+1 must_close_before_implementation
+
+
+2 evidence_generating_implementation_decision
+
+
+3 must_close_before_production_eligibility
+
+
+4 product_gated
+
+
+5 intentionally_deferred_future_capability
+
+Cada OPEN precisa ter:
+
+owner
+evidence
+closure gate
+
+“TBD” puro é blocker.
+
+94. Os 30 OPENs atuais da Phase 11
+OPEN	Tema	Classe predominante
+REL-001	Control Plane continuity mechanism	2
+REL-002	CP freshness/lease horizons	3
+REL-003	cell HA/fencing implementation	2
+REL-004	region topology/failover	3
+REL-005	deadline numerics	3
+REL-006	retry numerics	3
+REL-007	circuit implementation	2
+REL-008	bulkhead/concurrency	2
+REL-009	backlog limits	3
+REL-010	fairness/reserved capacity	2
+REL-011	provider profiles	3
+REL-012	broker topology/mechanism	2
+REL-013	authoritative fencing mechanism	1
+REL-014	reconciliation tooling	2
+REL-015	cache/replay mechanism	2
+REL-016	secret/KMS mechanism	2
+REL-017	realtime limits/runtime	3
+REL-018	outbound webhooks	4
+REL-019	artifact store/capabilities	2
+REL-020	telemetry products/numerics	3
+REL-021	chaos/fault tooling	2
+REL-022	capacity envelopes	3
+REL-023	SLO/RPO/RTO	3
+REL-024	privileged runtime mapping	2
+REL-025	reliability-state retention	3
+REL-026	observability signal semantics	1
+REL-027	operational ownership	1 / 3
+REL-028	rollout/recovery mechanism	2
+REL-029	configuration authority mechanism	2
+REL-030	customer telemetry durable acceptance	2
+
+Particularmente importantes antes de implementation readiness:
+
+OPEN-REL-013
+OPEN-REL-026
+ownership portion of OPEN-REL-027
+
+E:
+
+OPEN-REL-030
+
+precisa fechar antes de implementar customer telemetry acceptance/projection path.
+
+95. ICE / Crypto guidance
+
+Você também trouxe um conceito de Identity & Cryptography Engine.
+
+A conclusão arquitetural não foi criar um monólito “ICE controla tudo”.
+
+A separação correta ficou:
+
+Identity Authority
+      ↓
+Authorization Authorities
+      ↓
+authorized crypto intent
+      ↓
+Cryptographic Trust Boundary / Security Plane
+      ↓
+HSM / TEE / KMS / Threshold/MPC backend
+
+Crypto boundary possui:
+
+generate
+sign
+unwrap
+derive
+rotate
+attest
+
+mas não:
+
+business authorization rules
+tenant database ownership
+domain decisions
+
+Também:
+
+JWT validity ≠ current auth
+TEE ≠ HSM
+mTLS peer ≠ arbitrary signing authority
+SSS ≠ threshold signing
+
+PQC/algoritmos/produtos permanecem crypto-agile/OPEN até evidência.
+
+96. Projeto JL local / business truth
+
+Você tem uma fonte local separada com definições reais de Admin/client types e comportamento do sistema.
+
+A regra que consolidamos é:
+
+não pedir o código inteiro prematuramente.
+
+Quando uma decisão arquitetural precisar de business truth, eu devo te entregar um prompt preciso para a IA responsável pelo projeto local extrair somente:
+
+explicit implemented behavior
+explicit documented requirement
+provisional/legacy behavior
+inference
+
+E os tópicos relevantes:
+
+roles
+visibility
+workflow
+states
+transitions
+permissions
+approvals
+notifications
+dashboards
+exceptions
+reports
+integrations
+
+Depois comparamos:
+
+Product
+→ Requirements
+→ Domains
+→ contracts
+
+Não deixamos o código histórico virar autoridade de arquitetura automaticamente.
+
+97. O que significa “concretude”
+
+Uma preferência muito clara sua foi deixar de ter documentos “bonitos e vagos”.
+
+Então uma frase como:
+
+“o sistema deve ser resiliente”
+
+é insuficiente.
+
+Precisamos transformar em:
+
+failure_class
+degradation_mode
+owner
+selector
+evidence
+fault_vector
+blocker
+OPEN
+compatibility classification
+
+Da mesma forma:
+
+“deve ser seguro”
+
+é insuficiente.
+
+Precisamos de:
+
+trust boundary
+principal
+authority
+revocation
+failure behavior
+recovery continuity
+abuse vector
+release blocker
+98. Como eu raciocino nesse projeto
+
+Não posso te entregar meu chain-of-thought privado bruto, mas a lógica consolidada e segura que venho aplicando é esta:
+
+1. identificar authority
+2. identificar invariant
+3. localizar trust boundary
+4. analisar normal path
+5. analisar concurrency
+6. analisar crash boundaries
+7. analisar network ambiguity
+8. analisar retry/redelivery
+9. analisar restore/PITR
+10. analisar relocation/failover
+11. analisar rolling/mixed version
+12. analisar revocation
+13. analisar retention expiry
+14. analisar tenant collision
+15. analisar provider/topology replacement
+16. analisar scalability / noisy neighbor
+17. analisar observability/audit evidence
+18. materializar validation/fault tests
+19. materializar release blocker
+20. manter implementation mechanism OPEN quando ainda não existe evidence
+
+Esse é o “raciocínio” relevante que precisa continuar existindo.
+
+99. Heurística de finding
+
+Quando Codex aponta:
+
+“linha X permite Y”
+
+minha pergunta não é só:
+
+como corrigir linha X?
+
+É:
+
+qual propriedade faltou?
+onde mais essa propriedade deveria existir?
+
+Normalmente propagamos para:
+
+specialized contract
+overview
+template
+semantic manifest
+validation matrix
+compatibility
+recovery
+OPEN registry
+fault vectors
+release blockers
+security/threat model
+
+quando aplicável.
+
+Essa é exatamente a metodologia que gerou o hardening profundo de Phase 09, Phase 10 e Phase 11.
+
+100. O destino final do projeto
+
+Nós ainda não estamos próximos de escrever feature code simplesmente porque os contratos já existem.
+
+O destino arquitetural antes de implementação é:
+
+Phase 11 accepted
+→ Reliability semantics fixed
+
+
+Phase 12 accepted
+→ Observability/SRE semantics fixed
+
+
+Phase 13 accepted
+→ runtime/platform responsibilities fixed
+
+
+Phase 14 accepted
+→ software supply chain/deployment/release fixed
+
+
+Phase 15 accepted
+→ operations/recovery/incident authority fixed
+
+
+Implementation Readiness accepted
+→ no remaining structural hole
+→ implementation can start
+101. Phase 12 — o que teremos que fazer
+
+Phase 12 será Observability & SRE.
+
+Ela deve consumir as failure/evidence semantics da Phase 11.
+
+Precisaremos definir, entre outras coisas:
+
+signals
+health/readiness semantics
+SLIs
+SLO evidence model
+error budget semantics
+correlation
+metrics
+logs
+traces
+audit distinction
+cardinality
+redaction
+tenant-safe observability
+evidence provenance
+alert/paging semantics
+reliability blocker observability
+recovery/reconciliation visibility
+
+Sem escolher backend por default.
+
+102. Phase 13 — Platform & Runtime
+
+Depois:
+
+runtime roles
+process/container boundaries
+worker classes
+gateway/runtime roles
+cell realization
+Control Plane runtime
+service/workload identity
+secret/KMS integration
+configuration authority
+fencing
+runtime isolation
+resource envelopes
+runtime lifecycle
+platform topology
+
+Aqui começarão a fechar vários OPEN classe 1/2.
+
+Mas ainda com vendor selection evidence-driven.
+
+103. Phase 14 — Deployment, Release & Software Supply Chain
+
+Precisará fechar:
+
+build authority
+artifact provenance
+artifact signing
+dependency/supply-chain trust
+CI/CD authority
+release promotion
+environment progression
+mixed-version rollout
+canary/wave semantics
+pause/abort
+rollback vs forward recovery
+migration sequencing
+compatibility gates
+emergency release
+
+TM-014 / supply-chain concerns entram fortemente aqui.
+
+104. Phase 15 — Operations, Recovery & Incident Readiness
+
+Precisará definir:
+
+incident ownership
+on-call/escalation
+runbooks
+break-glass
+recovery authority
+restore admission
+(R,F] execution
+DR exercises
+game days
+quarantine/reconciliation operation
+provider incident handling
+tenant incident handling
+communications
+operational evidence
+
+Documento não será suficiente; definirá também evidence futura.
+
+105. Implementation Readiness Gate
+
+Só depois teremos o gate que pergunta:
+
+Todos os structural semantics existem?
+
+
+Todos os class-1 OPENs necessários estão fechados?
+
+
+Runtime possui os authorities exigidos?
+
+
+Supply chain está definida?
+
+
+Recovery possui processo?
+
+
+Observability consegue provar reliability?
+
+
+Security continua transversal?
+
+
+Nenhuma implementação terá que inventar arquitetura?
+
+Se a resposta for sim:
+
+IMPLEMENTATION AUTHORIZED
+
+dentro do scope aceito.
+
+106. Depois que implementation começar
+
+Mesmo depois disso:
+
+document accepted
+≠
+implementation correct
+
+Teremos gates distintos:
+
+normative design evidence
+implementation conformance evidence
+release evidence
+production/runtime evidence
+
+Isso evita dizer “está production-ready” porque temos documentação.
+
+107. Onde estamos AGORA — estado canônico
+
+Esse é o ponto mais importante para continuar.
+
+MAIN
+6d8550b67ddeb6ca1ecac71df36a1185cd3b3c92
+
+
+Phase 09
+✅ ACCEPTED
+squash 2473fed362...
+
+
+Phase 10
+✅ ACCEPTED
+final HEAD 91949d6e6c...
+squash 897d388cfc...
+
+
+Post-Phase-10 Roadmap
+✅ ACCEPTED
+final HEAD a5bcc031...
+squash 6d8550b67d...
+
+
+Phase 11 PR #9
+🟡 OPEN / DRAFT / PROPOSED
+HEAD ccfa6a23a0...
+28 commits
+13 docs
+35 historical threads still open
+blocked from acceptance by upstream correction
+
+
+Corrective PR #10
+🟡 OPEN / MERGEABLE
+HEAD e40385c39a...
+5 Phase-10 docs
+broad transversal hardening
+manual exact-head panorama CLEAN
+merge still requires explicit authorization
+
+
+Corrective PR #11
+🟡 OPEN / MERGEABLE
+HEAD d4bf81ef4c...
+1 Phase-10 security doc
+overlaps PR #10
+
+
+Phase 12
+⛔ NOT UNLOCKED
+
+
+Implementation
+⛔ NOT AUTHORIZED
+
+Phase 11 explicitly reconhece PR #10 como prerequisite.
+
+PR #10 permanece aberto/mergeable e authorization-gated.
+
+PR #11 é um corretivo paralelo mais estreito sobre o mesmo tema.
+
+108. Próxima sequência correta a partir deste exato momento
+
+A sequência mais segura, considerando o repositório vivo, é:
+
+1. reconciliar PR #10 × PR #11
+   ↓
+2. provar se #11 é subset/superseded por #10
+   ↓
+3. manter um único corrective path canônico
+   ↓
+4. exact-head final audit desse corrective gate
+   ↓
+5. pedir sua autorização de merge
+   ↓
+6. squash merge
+   ↓
+7. atualizar Phase 11 branch sobre novo main
+   ↓
+8. novo HEAD Phase 11
+   ↓
+9. fresh exact-HEAD adversarial validation
+   ↓
+10. panoramic security/recovery/capacity/governance audit
+   ↓
+11. resolver os 35 historical threads somente depois
+   ↓
+12. explicit user merge authorization
+   ↓
+13. squash Phase 11
+   ↓
+14. só então abrir Phase 12
+
+Essa é a continuação correta.
+
+109. O que eu NÃO faria agora
+
+Não começaria Phase 12.
+
+Não mergearia Phase 11.
+
+Não mergearia #10 e #11 um atrás do outro cegamente.
+
+Não iniciaria implementação.
+
+Não escolheria broker/runtime/cloud/KMS.
+
+Não fecharia numeric SLO/RPO/RTO sem evidence.
+
+Não resolveria os 35 threads da Phase 11 agora.
+
+Não trataria Codex quota como review limpa.
+
+Não trataria a panorâmica de um SHA anterior como validação do HEAD atual.
+
+110. O que precisa permanecer invariável até o fim
+
+A espinha dorsal inteira pode ser resumida assim:
+
+TENANT IS LOGICAL
+PROVIDER IS ADAPTER
+NETWORK IS NOT TRUST
+TOKEN VALIDITY IS NOT CURRENT AUTHORITY
+PHYSICAL TOPOLOGY IS NOT PUBLIC SEMANTICS
+
+
+CANONICAL INPUT BEFORE PROTECTED MEANING
+ONE LOGICAL EFFECT → ONE STABLE IDENTITY
+RETRY REQUIRES IDEMPOTENCY
+AMBIGUITY REQUIRES RECONCILIATION
+MISSING EVIDENCE IS NOT ABSENCE
+RESTORE DOES NOT RESURRECT AUTHORITY
+
+
+ASYNC DEFAULT = AT LEAST ONCE
+BROKER IS NOT BUSINESS TRUTH
+OFFSET IS NOT EFFECT TRUTH
+SOCKET IS NOT BUSINESS TRUTH
+
+
+SECURITY IS TRANSVERSAL
+RECOVERY IS TRANSVERSAL
+COMPATIBILITY IS SEMANTIC
+CAPACITY IS MULTIDIMENSIONAL
+OBSERVABILITY IS EVIDENCE, NOT AUTHORITY
+
+
+ARCHITECTURE BEFORE VENDOR
+CONTRACT BEFORE IMPLEMENTATION
+EVIDENCE BEFORE NUMERIC CLAIM
+EXPLICIT GATE BEFORE MERGE
+111. O “contrato” que você estabeleceu comigo
+
+Se outra instância minha assumir o projeto, ela precisa entender isto:
+
+Você não está me usando como um gerador de código. Você está me usando como arquiteto, security reviewer, governance engine, red-team partner e operador técnico do repositório, com obrigação de preservar continuidade entre centenas de decisões.
+
+A expectativa é que eu:
+
+saiba onde começamos
+saiba por que cada decisão existe
+saiba qual autoridade possui cada decisão
+saiba quais coisas ainda são OPEN
+saiba quais gates já passaram
+saiba quais gates ainda bloqueiam
+não esqueça findings anteriores
+não repita discovery já resolvido
+não pule para implementation
+não simplifique arquitetura por conveniência
+não overengineer por vaidade
+não aceite um “clean” sem conferir SHA
+não aceite uma correção local sem panorâmica
+não faça merge sem você
+112. A resposta curta para a sua pergunta original
+
+Sim: eu entendi o que você quer.
+
+Você quer chegar em um JLMIRROR que seja:
+
+enterprise-grade
+multi-tenant
+provider-independent
+security-first
+recovery-correct
+scalable by design
+incrementally implementable
+operationally governable
+auditable
+observable
+failure-aware
+evidence-driven
+technology-replaceable
+
+sem cair em nenhum dos dois extremos:
+
+MVP frágil
+
+ou:
+
+megainfra prematura sem Product/evidence
+
+Você quer que as fundações estejam certas antes que o primeiro grande volume de código torne decisões erradas caras de desfazer.
+
+E quer que cada fase deixe para a próxima um contrato tão concreto que a implementação não precise inventar arquitetura escondida no código.
+
+Essa é a direção que eu venho preservando.
+
+O ponto canônico para continuar
+
+Se esta conversa desaparecesse agora e eu tivesse de recomeçar apenas com um handoff, a linha mais importante seria:
+
+JLMIRROR CURRENT CANONICAL STATE
+
+
+main:
+6d8550b67ddeb6ca1ecac71df36a1185cd3b3c92
+
+
+Accepted:
+Phase 09 ✅
+Phase 10 ✅
+Post-Phase-10 Roadmap ✅
+
+
+Active proposed normative phase:
+Phase 11 — Reliability & Resilience
+PR #9
+HEAD ccfa6a23a07e9d33d3d0d9720d4a867f3c2aa306
+DRAFT / NOT ACCEPTED / NOT MERGEABLE BY AUTHORITY YET
+
+
+Blocking upstream correction:
+PR #10
+HEAD e40385c39a589b1182b5572129e634e8840a3d62
+OPEN / MERGEABLE / AWAITING EXPLICIT MERGE AUTHORIZATION
+
+
+Parallel overlapping correction:
+PR #11
+HEAD d4bf81ef4cb11766563a55826fcf91ec4bb07a2e
+OPEN / MERGEABLE
+must be reconciled against PR #10 before either path is integrated
+
+
+DO NOT:
+start Phase 12
+merge Phase 11
+implement Product/runtime
+silently merge both corrective PRs
+
+
+NEXT:
+reconcile #10/#11
+finish one canonical corrective gate
+explicit merge authorization
+merge correction
+update Phase 11 onto corrected main
+fresh exact-HEAD Phase 11 validation
+panoramic audit
+resolve 35 threads
+explicit Phase 11 merge authorization
+then Phase 12

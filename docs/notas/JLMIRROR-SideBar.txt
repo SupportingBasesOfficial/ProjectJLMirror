@@ -1,0 +1,102 @@
+Vou explicar cada item do menu baseado na arquitetura do projeto:
+
+Visão Geral
+Dashboard — KPIs consolidados de todas as features do sistema em uma tela só: total de dispositivos, tickets abertos, compliance rate, SSL expirando, backups, firewall ativo, mudanças pendentes, assets, scripts e notificações não lidas. É a "home page" pós-login. Fonte: @/apps/api/src/routes/dashboard.ts rota /overview.
+
+Dispositivos — Lista e gerenciamento de dispositivos de rede/servidores cadastrados no sistema (não do Zabbix). Cada dispositivo tem hostname, IP, status (active/inactive), tenant_id. CRUD completo. Fonte: @/apps/api/src/routes/devices.ts.
+
+Alertas — Central de alertas/notificações do sistema. Mostra alertas ativos, históricos e permite configurar regras de notificação (email/SMTP). Fonte: @/apps/api/src/routes/notifications.ts.
+
+Executive — Dashboard executivo com métricas de alto nível para gestão: SLA global, uptime, resumo financeiro de capacity, status de compliance. Voltado para C-level. Fonte: @/apps/api/src/routes/executive-dashboard.ts.
+
+Monitoramento
+Problemas — Lista de problemas ativos (dispositivos down, alertas críticos). Integrado com Zabbix — mostra problemas importados do Zabbix API com severidade, host afetado e timestamp. Fonte: @/apps/api/src/routes/monitoring.ts.
+
+Eventos — Fluxo de eventos do sistema (dispositivo ficou online/offline, ticket criado, backup concluído, etc). Auditoria operacional em tempo real. Fonte: @/apps/api/src/routes/monitoring.ts.
+
+Manutenção — Janelas de manutenção programadas. Permite agendar manutenção para um dispositivo ou grupo, durante a qual alertas são suprimidos (não geram tickets/notificações). Fonte: @/apps/api/src/routes/monitoring.ts.
+
+Gráficos — Visualização de métricas em gráficos (CPU, memória, disco, rede) coletadas via Zabbix. Renderiza time-series data do Zabbix API. Fonte: @/apps/api/src/routes/monitoring.ts.
+
+System Health — Saúde do próprio JLMIRROR: status do banco PostgreSQL, uptime da API, latência de resposta, conexões ativas, uso de memória do Node.js. Monitor do próprio sistema. Fonte: @/apps/api/src/routes/system-health.ts.
+
+SLA & Serviços
+Serviços — Catálogo de serviços monitorados (ex: "Email Corporate", "VPN Site-to-Site"). Cada serviço tem dispositivos associados, janela de SLA (ex: 99.9% uptime) e horário de cobertura (ex: 24/7 ou 8h-18h). Fonte: @/apps/api/src/routes/monitoring.ts.
+
+SLAs — Cálculo e histórico de cumprimento de SLA por serviço. Mostra percentual de uptime, tempo de downtime, violações de SLA. Calculado a partir dos eventos de up/down dos dispositivos associados. Fonte: @/apps/api/src/routes/monitoring.ts.
+
+Capacity — Gestão de capacidade: armazenamento, CPU, memória por servidor/dispositivo. Mostra tendências de uso e projeta quando um recurso vai esgotar. Fonte: @/apps/api/src/routes/capacity.ts.
+
+Operações
+Tickets — Sistema de ticketing ITSM. Tickets com subject, description, priority (low/medium/high/critical), status (open/in_progress/resolved/closed), assignee. Workflow completo de chamados. Fonte: @/apps/api/src/routes/tickets.ts.
+
+Mudanças — Gerenciamento de mudanças (Change Management ITIL). RFCs (Request for Change) com número, título, descrição, risco, janela de implementação, aprovação. Mudanças podem estar pending/approved/in_progress/completed. Fonte: @/apps/api/src/routes/changes.ts.
+
+Base de Conhecimento — KB (Knowledge Base) artigos para auto-serviço e documentação operacional. Artigos com título, conteúdo, categoria, tags. Pesquisa full-text. Fonte: @/apps/api/src/routes/kb.ts.
+
+Tarefas Agendadas — Cron jobs do sistema: backups automáticos, scans de compliance, verificações de SSL, sincronização com Zabbix. Cada tarefa tem schedule (cron expression), último run, próximo run, status. Fonte: @/apps/api/src/routes/tasks.ts.
+
+Notificações — Centro de notificações do usuário: alertas de sistema, menções em tickets, mudanças aprovadas, SSL expirando. Configuração de canais (email SMTP, webhook). Fonte: @/apps/api/src/routes/notifications.ts.
+
+Administração Zabbix
+Grupos de Hosts — Espelho dos Host Groups do Zabbix. Permite visualizar e mapear grupos do Zabbix para tenants do JLMIRROR. Sincronizado via Zabbix API (hostgroup.get). Fonte: @/apps/api/src/routes/zabbix.ts.
+
+Templates — Templates de monitoramento do Zabbix (ex: "Template OS Linux", "Template SNMP Router"). Visualização dos templates disponíveis e quais dispositivos os usam. Sincronizado via template.get. Fonte: @/apps/api/src/routes/zabbix.ts.
+
+Usuários Zabbix — Usuários cadastrados no Zabbix, seus roles e permissões. Sincronizado via user.get. Fonte: @/apps/api/src/routes/zabbix.ts.
+
+Ações — Ações do Zabbix (triggers que disparam notificações/scripts). Visualização e auditoria das regras de automação do Zabbix. Fonte: @/apps/api/src/routes/zabbix.ts.
+
+Proxies — Zabbix Proxies (servidores proxy para monitoramento distribuído). Mostra proxies configurados, quantos hosts cada um monitora e status da conexão. Fonte: @/apps/api/src/routes/zabbix.ts.
+
+Discovery — Network Discovery do Zabbix: regras de descoberta automática de dispositivos na rede (ranges de IP, SNMP community). Mostra dispositivos descobertos e pendentes de aprovação. Fonte: @/apps/api/src/routes/zabbix.ts.
+
+Relatórios Zabbix — Relatórios específicos do Zabbix: disponibilidade de hosts, top triggers, tendências. Dados extraídos do Zabbix API e formatados. Fonte: @/apps/api/src/routes/zabbix.ts.
+
+Relatórios & Compliance
+Relatórios — Relatórios customizáveis cross-feature: relatório de tickets por período, SLA por cliente, backups executados, mudanças implementadas. Exportação em PDF/CSV. Fonte: @/apps/api/src/routes/reports.ts.
+
+Compliance — Gestão de políticas de compliance (ex: "PCI-DSS", "LGPD", "ISO 27001"). Cada política tem regras (rule_config) que são avaliadas contra o estado real do banco. Gera violations para checks falhados. Scan manual ou agendado. Fonte: @/apps/api/src/routes/compliance.ts.
+
+Auditoria — Log de auditoria: quem fez o quê e quando. Registra todas as ações (login, criação de ticket, alteração de firewall, execução de script). Filtro por usuário, ação, período. Fonte: @/apps/api/src/routes/audit.ts.
+
+Segurança
+Firewall — Gestão de regras de firewall. Regras com source, destination, port, protocol, action (allow/deny). Pode executar comandos reais via SSH em servidores firewall (iptables/nftables). Fonte: @/apps/api/src/routes/firewall.ts.
+
+SSL — Monitoramento de certificados SSL/TLS. Verifica validade, expiração, issuer. Conecta via TLS (node:tls) ao domínio e extrai info do cert. Alerta quando certificados estão expirando (< 30 dias). Fonte: @/apps/api/src/routes/ssl.ts.
+
+MFA — Multi-Factor Authentication: gestão de TOTP (Time-based One-Time Password) para usuários. Ativação/desativação por usuário, reset de secret, verificação de código durante login. Fonte: @/apps/api/src/routes/mfa.ts.
+
+Infraestrutura
+Kubernetes — Gestão de clusters K8s. Lista clusters cadastrados com kubeconfig_path e context. Executa kubectl get real para sincronizar recursos (pods, deployments, services). Mostra status dos nodes, pods e deployments. Fonte: @/apps/api/src/routes/k8s.ts.
+
+Backups — Gestão de backups: agendamento, execução e histórico. Pode executar backups reais via SSH (rsync/pg_dump). Mostra taxa de sucesso, tamanho, duração. Fonte: @/apps/api/src/routes/backup.ts.
+
+Assets — CMDB simplificado: inventário de ativos de TI (servidores, licenças, equipamentos de rede). Cada asset tem tipo, serial, localização, responsável, status. Fonte: @/apps/api/src/routes/assets.ts.
+
+DevTools
+API Keys — Gestão de chaves de API para integrações programáticas. Gera API keys com scopes (permissões), expiry e rate limiting. Permite revogar chaves. Fonte: @/apps/api/src/routes/api-keys.ts.
+
+Webhooks — Configuração de webhooks de saída: o JLMIRROR envia HTTP POST para URLs externas quando eventos acontecem (ticket criado, dispositivo down, backup falhou). Cada webhook tem URL, eventos inscritos, secret para assinatura HMAC. Fonte: @/apps/api/src/routes/webhooks.ts.
+
+Feature Flags — Toggles de features on/off em runtime sem redeploy. Cada flag tem nome, descrição, status (enabled/disabled), pode ser global ou por tenant. Usado para rollout gradual de features. Fonte: @/apps/api/src/routes/feature-flags.ts.
+
+Logs — Visualizador de logs da aplicação em tempo real. Filtra por level (info/warn/error), correlation ID, método HTTP. Integrado com o middleware de request logger. Fonte: @/apps/api/src/routes/logs.ts.
+
+Traces — Distributed tracing via OpenTelemetry. Visualiza spans de requisições distribuídas, identifica gargalos de performance. Mostra trace tree com duração de cada span. Fonte: @/apps/api/src/routes/traces.ts.
+
+Data Transfer — Ferramenta para importar/exportar dados entre ambientes (ex: copiar configurações de Zabbix de homologação para produção, migrar tickets entre tenants). Fonte: @/apps/api/src/routes/data-transfer.ts.
+
+Automação
+Scripts — Repositório de scripts de automação (bash, python, powershell). Cada script tem nome, linguagem, código, descrição. Podem ser executados manualmente ou via tarefa agendada. Fonte: @/apps/api/src/routes/scripts.ts.
+
+Configurações — Configurações do tenant: preferências, integrações (Zabbix URL, SMTP, LDAP), aparência, timezone, idioma. Salvas no banco por tenant. Fonte: @/apps/api/src/routes/settings.ts.
+
+Admin Global
+Config do Tenant — Administração de tenants: criar, editar, suspender tenants. Gerenciar usuários por tenant, roles e permissões (RBAC). Acesso restrito a global:admin. Fonte: @/apps/api/src/routes/admin.ts.
+
+Meu Perfil — Perfil do usuário logado: editar nome, email, trocar senha, ativar MFA, ver sessões ativas e revogar tokens. Fonte: @/apps/api/src/routes/profile.ts.
+
+Zabbix Server — Configuração da conexão com o Zabbix API: URL, credenciais (API token), timeout. Teste de conectividade. Status da sincronização. Fonte: @/apps/api/src/routes/zabbix.ts.
+
+Arquitetura geral: Todas as rotas seguem o padrão /api/v1/<feature>, são protegidas por jwtAuth (bearer token) + tenantContext (RLS multi-tenant). O frontend Next.js faz proxy das chamadas via /api/* → /api/v1/* com cookies httpOnly.

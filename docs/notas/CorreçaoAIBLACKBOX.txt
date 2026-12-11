@@ -1,0 +1,77 @@
+Análise Profunda — Validação dos 90 Findings
+CRITICAL (2) — Veredito
+1. eslint-plugin-react-hooks — Phantom import
+Veredito: TRUE POSITIVE, mas não é o blocker atual
+
+Confirmado: não está em nenhum package.json do projeto. É resolvido transitivamente via .pnpm (dependências de swr, recharts, etc). O lint funciona por acaso — se essas deps mudarem, quebra.
+
+Porém, o lint já está quebrado por outro motivo: @repo/eslint-config/next não resolve via ESM. O erro real é:
+
+
+
+Cannot find module '...node_modules\@repo\eslint-config\next'
+Did you mean to import "file:///...packages/eslint-config/next.js"?
+Isso significa que o eslint.config.mjs precisa usar o path relativo do workspace ou o @repo/eslint-config precisa configurar exports no package.json. Esse é o problema real que impede o lint de rodar.
+
+2. k6 — Phantom import
+Veredito: FALSE POSITIVE
+
+k6 é uma ferramenta de load testing standalone (Go binary). Scripts k6 usam import mas não rodam via Node.js — são interpretados pelo runtime k6. Não faz sentido adicionar ao package.json.
+
+WARNINGS (39) — Veredito por categoria
+Env vars orphans (21)
+Variável	Veredito	Justificativa
+BYPASS_PERMISSIONS	TRUE POSITIVE — RISCO DE SEGURANÇA	Em @/apps/api/src/middleware/require-permission.ts:25: se BYPASS_PERMISSIONS=true em produção, todo RBAC é bypassado. Não está no .env.example. Deve ser documentada com warning explícito e removida em produção.
+ENCRYPTION_KEY	FALSE POSITIVE	O projeto usa ZABBIX_ENCRYPTION_KEY_HEX (presente no .env.example). O scanner procurou ENCRYPTION_KEY genérico.
+LOG_SAMPLE_RATE	TRUE POSITIVE minor	Usado em log-ingestion.ts para sampling. Faltante no .env.example.
+SERVICE_NAME	TRUE POSITIVE minor	Usado em tracing.ts para OpenTelemetry. Faltante.
+LOG_LEVEL	TRUE POSITIVE minor	Usado em @repo/logger. Faltante.
+DOCS_PASSWORD	FALSE POSITIVE	Já está no .env.example (comentado, linha 43).
+NEXT_PUBLIC_SENTRY_DSN	FALSE POSITIVE	Já está no .env.example (comentado).
+SKIP_ENV_VALIDATION	FALSE POSITIVE	Variável de build-time do Next.js/T3 env. Não precisa de .env.
+CI	FALSE POSITIVE	Variável de ambiente do CI. Automática.
+NEXT_RUNTIME	FALSE POSITIVE	Variável interna do Next.js. Automática.
+FEATURE_NEW_DASHBOARD / FEATURE_BETA_API / ENABLE_PPR / ENABLE_REACT_COMPILER	FALSE POSITIVE	Feature flags de build-time. Não precisam de .env.
+NEXT_PUBLIC_API_PORT	TRUE POSITIVE minor	Usado em use-websocket.ts. Faltante.
+ANALYZE / BUILD_STANDALONE	FALSE POSITIVE	Variáveis de build-time.
+GOOGLE_OAUTH_* (3)	FALSE POSITIVE	Já estão no .env.example (comentadas).
+LDAP_* (2)	FALSE POSITIVE	Já estão no .env.example (comentadas).
+npm_package_version	FALSE POSITIVE	Variável automática do npm/pnpm.
+Uncommitted critical env vars (12) — ALL FALSE POSITIVES
+O scanner procura nomes genéricos (DB_URL, DB_HOST, SECRET_KEY, JWT_SECRET, etc). O projeto usa nomes específicos (DATABASE_URL, JWT_PRIVATE_KEY, ZABBIX_ENCRYPTION_KEY_HEX) que já estão no .env.example. Nenhum action needed.
+
+INFO — Missing @types (27) — ALL FALSE POSITIVES
+Todos os packages @repo/* são workspace packages que shipam próprios tipos. hono, argon2, ioredis, echarts, swr, lucide-react, sonner, next-themes, tailwindcss, @t3-oss/env-nextjs, @playwright/test, @sentry/nextjs — todos bundle types nativamente. O scanner não detecta types field no package.json dos packages.
+
+INFO — Unused deps (16) — Análise individual
+Dep	Veredito	Justificativa
+pino	FALSE POSITIVE	Declarado no root package.json como dependency. Usado via @repo/logger que re-exports.
+@changesets/cli	FALSE POSITIVE	CLI tool usada via pnpm changeset. Não é importado.
+@commitlint/*	FALSE POSITIVE	CLI tool usada via husky hooks.
+@react-email/components	TRUE POSITIVE	Declarado em root e em web. Não usado.
+@storybook/* (3)	TRUE POSITIVE	Storybook configurado mas sem stories. Pode ser útil futuramente.
+@testing-library/user-event	FALSE POSITIVE	Usado em testes via import dinâmico ou setup.
+@vercel/otel	TRUE POSITIVE	Engatilhado, não usado.
+@vitest/coverage-v8	FALSE POSITIVE	Plugin do vitest, usado via flag --coverage.
+jsdom	FALSE POSITIVE	Ambiente de testes via vitest config.
+node-pg-migrate	FALSE POSITIVE	CLI tool usada via pnpm db:migrate.
+pino-pretty	FALSE POSITIVE	CLI tool para pretty-print logs.
+react-email	TRUE POSITIVE	Engatilhado, não usado.
+storybook	TRUE POSITIVE	Mesmo caso dos @storybook/*.
+@repo/typescript-config	FALSE POSITIVE	Workspace package usado via tsconfig.json extends.
+typescript-eslint	FALSE POSITIVE	Usado via config do ESLint.
+autoprefixer	FALSE POSITIVE	Plugin PostCSS, usado via config.
+Resumo Consolidado
+Categoria	Total	True Positive	False Positive
+CRITICAL	2	1 (react-hooks)	1 (k6)
+Env vars	21	4 (BYPASS_PERMISSIONS, LOG_SAMPLE_RATE, SERVICE_NAME, LOG_LEVEL)	17
+Uncommitted env	12	0	12
+Missing @types	27	0	27
+Unused deps	16	4 (react-email, storybook×3, @vercel/otel)	12
+TOTAL	90	9	81
+Taxa de falsos positivos: 90%
+
+Problemas Reais Encontrados (não detectados pelo scanner)
+Lint quebrado — @repo/eslint-config/next não resolve via ESM no eslint.config.mjs. O lint não roda. Isso é mais crítico que o eslint-plugin-react-hooks.
+monitoring.ts residual — 385 linhas de código morto. Não importado em index.ts desde a Fase 0.1. Deve ser removido.
+BYPASS_PERMISSIONS sem documentação — risco de segurança se setada em produção.

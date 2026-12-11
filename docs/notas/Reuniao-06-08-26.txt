@@ -1,0 +1,10 @@
+1- Painel visual para consulta SQL em banco de dados de clientes, com prompt limpo mas com atalhos de templates para consulta sql + se for escrito manualmente um prompt diferente dos templates, que vá ser reutilizado, opção de nomear e salvar como template também.
+
+2- No nosso sistema, criar um método de captura de erro + log + root cause do problema, automaticamente quando uma tela de erro aparece pro cliente, essa tela não tem com um botão "ok" ou fechar" e nem permite fazer qualquer outra coisa que não seja clicar em um botão "enviar para Suporte JL"... aonde não apenas fecha a tela de erro. mas automaticamente já abre um chamado com incidente, e já vem com todas as informações estruturadas sobre o erro, qual erro final, daonde ele saiu, input que gerou erro, root cause, e tudo mais.
+
+3- log de chamados estruturado, com detalhes da abertura do chamado, detalhes do chamado e/ou do incidente, o que esta sendo feito/ o que foi feito, quantas horas trabalhadas, horas definas no contrato com o cliente, quantas horas tem em haver, ou quantas horas já foi trabalhado a mais do que era previsto por contrato.... no fechamento, se o cliente tem horas em haver, e se contrato estipula acumulo de horas, saber qual é a regra estabelecida para essas horas acumuladas, ou se não for acumulável acordado em contrato, resetar o banco de horas na data estipulada para aquele cliente especifico... ou se foram trabalhados horas a mais, tudo bem guardado com as devidas informações para gestão e cobrança.
+
+4- Estudar ferramenta E-Desk
+
+5- Sistema deve gerar logs COMPLETOS de tudo que for possível, porem de forma polida (TODOS E APENAS DADOS UTEIS.)
+

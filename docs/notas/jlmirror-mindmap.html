@@ -1,0 +1,494 @@
+<title>JLMirror Mind Map</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{
+  --bg:#06070d;--bg2:#0f1120;--bg3:#1a1d2e;--bg4:#252840;
+  --text:#e2e8f0;--tm:#64748b;--bd:#1e293b;--acc:#6366f1;
+  color-scheme:dark;
+}
+@media(prefers-color-scheme:light){
+  :root:not([data-theme="dark"]){
+    --bg:#f4f7ff;--bg2:#eaf0ff;--bg3:#dce6ff;--bg4:#cdd9ff;
+    --text:#1e293b;--tm:#64748b;--bd:#c7d2fe;--acc:#4f46e5;
+    color-scheme:light;
+  }
+}
+:root[data-theme="light"]{--bg:#f4f7ff;--bg2:#eaf0ff;--bg3:#dce6ff;--bg4:#cdd9ff;--text:#1e293b;--tm:#64748b;--bd:#c7d2fe;--acc:#4f46e5;color-scheme:light}
+:root[data-theme="dark"]{--bg:#06070d;--bg2:#0f1120;--bg3:#1a1d2e;--bg4:#252840;--text:#e2e8f0;--tm:#64748b;--bd:#1e293b;--acc:#6366f1;color-scheme:dark}
+
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  background:var(--bg);color:var(--text);
+  font-family:'Inter',system-ui,sans-serif;
+  height:100vh;overflow:hidden;display:flex;flex-direction:column;
+  padding-left:max(0px,env(safe-area-inset-left,0px));
+  padding-right:max(0px,env(safe-area-inset-right,0px));
+  padding-block:0;
+}
+#tb{
+  display:flex;align-items:center;gap:8px;flex-shrink:0;
+  height:50px;padding:0 max(14px,env(safe-area-inset-left,0px));
+  background:var(--bg2);border-bottom:1px solid var(--bd);
+  padding-top:env(safe-area-inset-top,0px);
+}
+#tbt{font-size:14px;font-weight:600;white-space:nowrap;margin-right:4px}
+#tbt em{font-weight:400;color:var(--tm);font-size:11px;font-style:normal}
+#q{
+  flex:1;max-width:200px;min-width:80px;
+  background:var(--bg3);border:1px solid var(--bd);border-radius:7px;
+  color:var(--text);font-family:inherit;font-size:12px;
+  padding:5px 10px;outline:none;
+}
+#q:focus{border-color:var(--acc)}
+#q::placeholder{color:var(--tm)}
+.sep{width:1px;height:22px;background:var(--bd);flex-shrink:0}
+#ctls{display:flex;gap:5px;align-items:center}
+button{
+  background:var(--bg3);color:var(--text);border:1px solid var(--bd);
+  border-radius:6px;padding:4px 9px;font-size:11px;font-family:inherit;
+  cursor:pointer;white-space:nowrap;transition:background .15s;flex-shrink:0;
+}
+button:hover{background:var(--bg4)}
+#wrap{flex:1;display:flex;overflow:hidden;position:relative}
+#cv{flex:1;overflow:hidden;position:relative}
+svg{width:100%;height:100%;cursor:grab;display:block}
+svg:active{cursor:grabbing}
+.link{fill:none}
+.node{cursor:pointer}
+.node text{paint-order:stroke fill;dominant-baseline:middle}
+
+/* Detail panel */
+#panel{
+  position:absolute;top:12px;right:12px;width:272px;max-height:calc(100% - 24px);
+  background:var(--bg2);border:1px solid var(--bd);border-radius:12px;
+  padding:0;overflow:hidden;z-index:30;
+  display:flex;flex-direction:column;
+  box-shadow:0 8px 32px #00000060;
+}
+#ph{
+  display:flex;align-items:center;gap:10px;
+  padding:14px 14px 10px;border-bottom:1px solid var(--bd);flex-shrink:0;
+}
+#pdot{width:12px;height:12px;border-radius:50%;flex-shrink:0}
+#pname{font-size:13px;font-weight:600;flex:1;min-width:0;line-height:1.3}
+#pclose{
+  background:none;border:none;color:var(--tm);font-size:16px;padding:0 2px;
+  cursor:pointer;flex-shrink:0;line-height:1;
+}
+#pclose:hover{color:var(--text);background:none}
+#pbody{padding:12px 14px;overflow-y:auto;flex:1}
+#pdesc{font-size:12px;color:var(--tm);line-height:1.65;white-space:pre-line}
+#pmeta{margin-top:10px;font-size:11px;color:var(--tm)}
+#pmeta span{
+  display:inline-block;background:var(--bg3);border:1px solid var(--bd);
+  border-radius:4px;padding:2px 7px;margin:2px 2px 0 0;
+}
+
+/* Search highlight */
+.dimmed{opacity:.12!important}
+
+/* Badge (child count) */
+.badge{pointer-events:none;font-size:7px;font-weight:700;fill:#fff;dominant-baseline:middle;text-anchor:middle}
+
+/* Legend */
+#leg{
+  position:absolute;bottom:max(12px,env(safe-area-inset-bottom,12px));
+  left:max(14px,env(safe-area-inset-left,14px));
+  display:flex;flex-direction:column;gap:4px;
+  background:var(--bg2);border:1px solid var(--bd);
+  border-radius:8px;padding:8px 12px;font-size:10px;color:var(--tm);
+}
+.li{display:flex;align-items:center;gap:6px}
+.ld{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+
+#hint{
+  position:absolute;bottom:max(12px,env(safe-area-inset-bottom,12px));
+  right:max(14px,env(safe-area-inset-right,14px));
+  font-size:10px;color:var(--tm);pointer-events:none;text-align:right;line-height:1.6;
+}
+</style>
+
+<div id="tb">
+  <div id="tbt">JLMirror <em>— Mapa Mental</em></div>
+  <input id="q" type="search" placeholder="Buscar nós..." autocomplete="off" spellcheck="false">
+  <div class="sep"></div>
+  <div id="ctls">
+    <button id="bexp">Expandir</button>
+    <button id="bcol">Colapsar</button>
+    <button id="bfit">⌖ Centralizar</button>
+    <button id="bthm">☀ Tema</button>
+  </div>
+</div>
+
+<div id="wrap">
+  <div id="cv">
+    <svg id="svg"></svg>
+    <div id="leg">
+      <div class="li"><div class="ld" style="background:#6366f1"></div>Produto</div>
+      <div class="li"><div class="ld" style="background:#8b5cf6"></div>Repositórios</div>
+      <div class="li"><div class="ld" style="background:#0ea5e9"></div>Stack</div>
+      <div class="li"><div class="ld" style="background:#14b8a6"></div>Arquitetura</div>
+      <div class="li"><div class="ld" style="background:#f59e0b"></div>G-slices</div>
+      <div class="li"><div class="ld" style="background:#10b981"></div>Workers</div>
+      <div class="li"><div class="ld" style="background:#ec4899"></div>Perfis</div>
+      <div class="li"><div class="ld" style="background:#f97316"></div>Feature Flags</div>
+      <div class="li"><div class="ld" style="background:#ef4444"></div>Gaps Críticos</div>
+      <div class="li"><div class="ld" style="background:#64748b"></div>Aguardando</div>
+      <div class="li"><div class="ld" style="background:#dc2626"></div>Regras ⛔</div>
+    </div>
+    <div id="hint">Scroll: zoom · Arraste: mover<br>Clique: expandir/colapsar<br>/ para buscar · Esc: fechar</div>
+  </div>
+  <div id="panel" hidden>
+    <div id="ph">
+      <div id="pdot"></div>
+      <div id="pname"></div>
+      <button id="pclose" title="Fechar">✕</button>
+    </div>
+    <div id="pbody">
+      <div id="pdesc"></div>
+      <div id="pmeta"></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script>
+// ═══════════════════════════════════════════════
+// DATA
+// ═══════════════════════════════════════════════
+const DATA={
+  name:"JLMirror",desc:"IT Operations OS — B2B SaaS multi-tenant\nProvider-agnostic: Zabbix é o 1º adapter em arquitetura extensível",
+  tags:["B2B SaaS","multi-tenant","IT Ops OS"],
+  children:[
+  {name:"Produto",color:"#6366f1",desc:"B2B SaaS IT Operations. NÃO é frontend Zabbix —\nZabbix é só o 1º adapter. Arquitetura suporta N providers.",tags:["6 sub-items"],children:[
+    {name:"B2B SaaS",desc:"IT Operations OS multi-tenant para empresas"},
+    {name:"Provider-agnostic",desc:"Zabbix = 1º adapter. Arquitetura suporta N providers futuros"},
+    {name:"Fase 09 ✅ ACEITO",desc:"Alerting transport — implementado e aceito pelo PO"},
+    {name:"Fase 10 ✅ ACEITO",desc:"ITSM Incidents — implementado e aceito pelo PO"},
+    {name:"Fase 11 🟡 DRAFT",desc:"Incident Response — rascunho, implementação parcial autorizada"},
+    {name:"Fase 12-15 ⛔",desc:"NÃO DESBLOQUEADAS\nImplementação antes do unlock formal é proibida\nNão implementar sem autorização explícita"},
+  ]},
+  {name:"Repositórios",color:"#8b5cf6",desc:"Dois repositórios separados: spec/config e implementação.",children:[
+    {name:"JLMIRROR-PROD",desc:"C:\\Users\\maure\\OneDrive\\Projects\\JLMIRROR-PROD\nGitHub: SupportingBasesOfficial/ProjectJLMirror\nbranch: staging"},
+    {name:"ReadyJLMirror",desc:"C:\\Projects\\ReadyJLMirror\n16.206 arquivos | 44 routers API | 70+ páginas\nBFF real: bff/main.py"},
+    {name:"G-slice BFFs ⚠️",desc:"G1-G5 são TEST HARNESSES, não servidores de produção!\nBFF real = ReadyJLMirror/bff/main.py\nHMAC incompatível com ReadyJLMirror"},
+  ]},
+  {name:"Stack",color:"#0ea5e9",desc:"Stack tecnológico completo do sistema.",children:[
+    {name:"React + Vite + TS",desc:"Frontend SPA com TypeScript"},
+    {name:"FastAPI / Python",desc:"API principal — 44 routers, 70+ endpoints"},
+    {name:"PostgreSQL + RLS",desc:"Multi-tenant via Row Level Security\nTimescaleDB para séries temporais de métricas"},
+    {name:"Keycloak 26",desc:"OIDC + PKCE — autenticação central"},
+    {name:"OpenBao KV v2",desc:"Secrets management (fork HashiCorp Vault)\n⚠️ TLS desabilitado em dev, porta 8200 exposta"},
+    {name:"Caddy / ACME",desc:"Reverse proxy com TLS automático (Let's Encrypt)"},
+    {name:"gateway/proxy.py",desc:"Gateway Python customizado\n⚠️ Logs HTTP silenciados (log_message: pass)\n⚠️ Sem suporte PATCH → G8 retorna 501\n⚠️ /health nunca bate (Caddy strip prefix ausente)"},
+  ]},
+  {name:"Arquitetura",color:"#14b8a6",desc:"Padrões e fluxos arquiteturais centrais.",children:[
+    {name:"Fluxo principal",desc:"browser → BFF (HMAC ctx) → FastAPI → PostgreSQL RLS"},
+    {name:"Outbox pattern",desc:"system.async_outbox_dispatch\nSELECT FOR UPDATE SKIP LOCKED\nIdempotência via claim_expires_at e retry backoff"},
+    {name:"DEV_AUTH_BYPASS",desc:"Permanece true em dev até ALL features completas\nNUNCA setar false em dev (autenticação mock necessária)"},
+    {name:"HMAC BFF↔API ⚠️",desc:"G-slices assina: method|path|ts|principal|tenant\nReadyJLMirror assina: principal|tenant|session|ts|corr\nESQUEMAS COMPLETAMENTE INCOMPATÍVEIS"},
+    {name:"Multi-tenant RLS",desc:"jlmirror.tenant_id via current_setting\nSET no início de cada session PostgreSQL"},
+    {name:"Keycloak PKCE",desc:"Token PKCE browser → validado BFF → ctx assinado HMAC → API → RLS"},
+  ]},
+  {name:"G-slices",color:"#f59e0b",desc:"11 módulos funcionais G1-G11.",children:[
+    {name:"G1 ✅ Identity/Shell",desc:"Multi-tenant UI shell — seleção de tenant, auth"},
+    {name:"G2 ⚠️ Monitoring",desc:"Source Onboarding\n• Caddyfile comentado → inacessível publicamente\n• ProviderBinding hardcoded para tenant-a + zabbix\n• ProductionSourcePort.read_source() → NotImplementedError\n• PsycopgDispatcher importa arquivo de teste em produção"},
+    {name:"G3 ✅ Inventory",desc:"Resource Inventory — recursos monitorados"},
+    {name:"G4 ✅ Metrics",desc:"Métricas e histórico via TimescaleDB"},
+    {name:"G5 ✅ Problem",desc:"Problem Health — saúde dos recursos"},
+    {name:"G6 ✅ Alerting",desc:"Alerting transport (Fase 09)"},
+    {name:"G7 ✅ Policy",desc:"Alerting policy/lifecycle — políticas e ciclo de vida"},
+    {name:"G8 ⚠️ Human Ops",desc:"ACK, assign, escalonamento\n• Gateway sem PATCH → HTTP 501 nas transições\n• /ack vs /acknowledge (2 endpoints separados)"},
+    {name:"G9 ✅ Notification",desc:"WhatsApp + notificações externas"},
+    {name:"G10 ✅ ITSM",desc:"ITSM Incidents (Fase 10)"},
+    {name:"G11 ⛔ Incident Response",desc:"Fase 11 — DRAFT\n• 685 linhas implementadas\n• NÃO wired em Shell.tsx\n• Completamente inacessível ao usuário"},
+  ]},
+  {name:"Workers",color:"#10b981",desc:"8 workers assíncronos — 6 funcionais, 2 NO-OP.",children:[
+    {name:"outbox_dispatcher ✅",desc:"Despacha eventos do async_outbox para handlers registrados"},
+    {name:"reconciliation ✅",desc:"Libera claims expirados (outbox + sync_ops)\nInterval configurável via settings"},
+    {name:"monitoring_sync ✅",desc:"Sincroniza recursos do provider Zabbix"},
+    {name:"alert_evaluator ✅",desc:"Avalia alertas via políticas configuradas"},
+    {name:"notification_disp ✅",desc:"Despacha notificações (WhatsApp / canal externo)"},
+    {name:"itsm_sync ✅",desc:"Sync do outbox de incidentes ITSM"},
+    {name:"problem_state ❌",desc:"NO-OP completo\nFaltam 2 stored procedures + provider_trigger_ref\nWorker existe mas não executa nada útil"},
+    {name:"metric_history ❌",desc:"NO-OP completo\nFaltam 3 stored procedures para TimescaleDB\nWorker existe mas não executa nada útil"},
+  ]},
+  {name:"Perfis",color:"#ec4899",desc:"6 perfis de usuário com permissões distintas.",children:[
+    {name:"Platform Admin",desc:"Permissão: is_platform_admin\nAcesso total à plataforma (superuser)\nGerencia todos os tenants"},
+    {name:"Tenant Admin",desc:"Permissão: tenant:admin\nGerencia o próprio tenant, usuários, config"},
+    {name:"Operator",desc:"Permissão: monitoring:operate\nOpera monitoramento, resolve alertas"},
+    {name:"Auditor",desc:"Permissão: audit:read\nLeitura de logs e auditoria, sem escrita"},
+    {name:"NOC",desc:"TV Mode viewer\nDashboard em tela grande, sem interação\nPermissão mínima — só leitura visual"},
+    {name:"Service Account",desc:"G11 push API\nEnvia ApplicationErrorEvent programaticamente\nSem acesso ao UI"},
+  ]},
+  {name:"Feature Flags",color:"#f97316",desc:"12 feature flags — controlam módulos por tenant via DB.",children:[
+    {name:"module_executive",desc:"Dashboard executivo com KPIs consolidados"},
+    {name:"module_sla",desc:"SLA tracking e relatórios"},
+    {name:"module_automation",desc:"Automação de workflows"},
+    {name:"module_reports",desc:"Relatórios personalizados exportáveis"},
+    {name:"module_aiops",desc:"AIOps / Machine Learning — análise preditiva"},
+    {name:"module_finops",desc:"FinOps e gestão de custos de infraestrutura"},
+    {name:"module_maintenance",desc:"Janelas de manutenção programadas"},
+    {name:"module_oncall",desc:"Escala de on-call e plantão"},
+    {name:"module_synthetic",desc:"Synthetic monitoring — testes ativos"},
+    {name:"module_drift",desc:"Config drift detection — baseline vs atual"},
+    {name:"module_kb",desc:"Knowledge base integrada"},
+    {name:"module_client_portal",desc:"Portal para acesso de clientes finais"},
+  ]},
+  {name:"Gaps Críticos",color:"#ef4444",desc:"57 problemas identificados na auditoria completa.\nSegurança | Bugs UI | Infra (clique para ver categorias)",children:[
+    {name:"🔴 Segurança",color:"#ef4444",desc:"Falhas críticas de segurança que bloqueiam produção",children:[
+      {name:"DevAuthority em Prod",desc:"app/context.py: 5 singletons Dev* NUNCA substituídos em produção\nToda autorização é mock — sem autenticação real mesmo em prod\nDevPrincipalAuthority, DevAuthorizationAuthority, etc."},
+      {name:"OpenBao TLS off",desc:"tls_disable=true no openbao.hcl\nPorta 8200 publicada no docker-compose (acessível externamente)\nRoot token BAO_TOKEN usado diretamente nos serviços sem scoping"},
+      {name:"DB password hardcoded",desc:"db-init/001-create-app-role.sql: PASSWORD 'app_password'\nRole jlmirror_worker ausente no script de init"},
+      {name:"Caddy sem headers",desc:"Sem X-Frame-Options\nSem Content-Security-Policy\nSem X-Content-Type-Options\nSem rate limiting"},
+    ]},
+    {name:"🟠 Bugs UI",color:"#f97316",desc:"10 bugs confirmados no frontend — funcionalidades quebradas",children:[
+      {name:"AlertDetail nota",desc:"Linha 145-156: POST /itsm/changes em vez de endpoint de nota\nEndpoint de nota não existe — cria RFC silenciosamente"},
+      {name:"IncidentResponse assign",desc:"assignMut: POST /itsm/changes em vez de\nPOST /alerting/alerts/{id}/assign (existe em human_ops.py:69)\nG11 não wired em Shell.tsx — 685 linhas completamente inacessíveis"},
+      {name:"OncallPage display_name",desc:"Linha 254: member?.display_name ?? principalId\nCampo display_name NÃO existe no interface Member\nInterface correto: {membership_id, principal_id, role, state}\nTodos os turnos ficam com machine IDs visíveis"},
+      {name:"OnboardingPage /v1/",desc:"Linha 46: POST /api/tenant/select\nFalta /v1/ no prefixo — rota incorreta"},
+      {name:"APMPage tenantId",desc:"tenantId no queryKey mas ausente na URL da API GET /api/v1/apm/overview\nclient_error_count e scope no tipo ApmSummary, nunca renderizados"},
+      {name:"TeiaPage CSS tokens",desc:"Linhas 189,190,196,198,253,255: var(--fg) e var(--fg-muted) não existem\nCorreto: var(--text) e var(--text-muted)\nNó central renderiza UUID do tenant em vez de display_name"},
+      {name:"TVMode UUID visível",desc:"Linha 253: problem_id nulo → UUID em texto grande na tela NOC\nmonitoring_source_id (TVMode) vs source_id (outras páginas) — potencial mismatch"},
+      {name:"BugReportsPage",desc:"reported_by no interface BugReport (linha 17)\nNunca renderizado na tabela ou modal de detalhe"},
+      {name:"SetupWizard stubs",desc:"Linha 319: Zabbix internal groupid exibido para usuário (#123)\nSteps 2 e 3 são stubs de conteúdo — sem verificação real\nEstado apenas em localStorage key jlm_wizard_done_{tenantId}"},
+      {name:"ConfigDriftPage",desc:"source_id: free-text sem dropdown de GET /monitoring/sources\nresource_ref sem autocomplete\nDelete baseline sem confirmação de ação destrutiva"},
+    ]},
+    {name:"⚠️ Infra / Gateway",color:"#f59e0b",desc:"Problemas de infraestrutura e gateway",children:[
+      {name:"Gateway sem PATCH",desc:"gateway/proxy.py: apenas GET/POST/PUT/DELETE\nG8 Human Ops usa PATCH para transições de incidente → HTTP 501"},
+      {name:"Gateway logs off",desc:"log_message(self, fmt, *args): pass\nSilencia TODOS os logs HTTP incluindo 502/503\nProblemas de produção invisíveis"},
+      {name:"Gateway /health",desc:"Caddy roteia /gateway* sem strip prefix\nGateway verifica: if path == '/health' — nunca bate com /gateway/health"},
+      {name:"G2 Caddyfile comentado",desc:"onboard.{$PUBLIC_DOMAIN} comentado no Caddyfile\nG2 Source Onboarding inacessível publicamente"},
+      {name:"bff_client GET query",desc:"apps/shared/bff_client.py assina path?query\nAPI principal valida só path → 401 em qualquer GET com query params\nSem PUT/PATCH/DELETE implementados"},
+      {name:"OpenBao porta exposta",desc:"Porta 8200 mapeada no docker-compose para o host\nOpenBao acessível em HTTP fora do Docker network"},
+    ]},
+  ]},
+  {name:"Aguardando",color:"#64748b",desc:"Credenciais externas ainda não recebidas — bloqueiam features.",children:[
+    {name:"SMTP",desc:"Necessário para notificações por email\nAguardando: host, port, user, password, from address"},
+    {name:"WhatsApp API",desc:"Necessário para notificações via WhatsApp (G9)\nAguardando: URL da API + access token"},
+    {name:"DNS / Domínios",desc:"Necessário para deploy em produção\nAguardando: A records para PUBLIC_DOMAIN e KC_DOMAIN"},
+  ]},
+  {name:"Regras ⛔",color:"#dc2626",desc:"Restrições permanentes — NUNCA violar em nenhuma circunstância.",children:[
+    {name:"NUNCA rotacionar cred-binding-1",desc:"Token: ee1c102a...\nZabbix credential binding — vinculado a recursos ativos\nCONSTRAINT ABSOLUTO E PERMANENTE"},
+    {name:"NUNCA rotacionar cred-zbx-prod-1",desc:"Token: 098ce32c...\nZabbix prod credential — vinculado a recursos ativos\nCONSTRAINT ABSOLUTO E PERMANENTE"},
+    {name:"DEV_AUTH_BYPASS=true sempre",desc:"Permanece true em dev até TODAS as features desenvolvidas\nNUNCA setar false em ambiente de desenvolvimento\nAutenticação mock necessária para desenvolvimento funcionar"},
+    {name:"Fase 12-15 não autorizada",desc:"Implementação além da Fase 11 requer unlock formal pelo PO\nNão implementar nada das fases 12-15 sem desbloqueio explícito"},
+  ]},
+]};
+
+// ═══════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════
+let isDark=true,searchTerm="",selectedNode=null;
+let svgEl,gRoot,zoomB,root,treeL,lG,nG,W,H;
+
+function branchColor(d){let n=d;while(n.depth>1&&n.parent)n=n.parent;return n.data.color||"#6366f1"}
+function nodeColor(d){if(d.depth>=2&&d.data.color)return d.data.color;return branchColor(d)}
+function colAll(d){if(d.children){d._children=d.children;d._children.forEach(colAll);d.children=null}}
+function expAll(d){if(d._children){d.children=d._children;d.children.forEach(expAll);d._children=null}}
+function hits(d){
+  if(!searchTerm)return true;
+  const t=searchTerm.toLowerCase();
+  return d.data.name.toLowerCase().includes(t)||(d.data.desc&&d.data.desc.toLowerCase().includes(t));
+}
+function anyHit(d){
+  if(hits(d))return true;
+  for(const c of(d.children||d._children||[]))if(anyHit(c))return true;
+  return false;
+}
+
+// ═══════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════
+function init(){
+  const cv=document.getElementById("cv");
+  W=cv.clientWidth;H=cv.clientHeight;
+  svgEl=d3.select("#svg");
+
+  const defs=svgEl.append("defs");
+  const f=defs.append("filter").attr("id","glow").attr("x","-80%").attr("y","-80%").attr("width","260%").attr("height","260%");
+  f.append("feGaussianBlur").attr("in","SourceGraphic").attr("stdDeviation","6").attr("result","blur");
+  const fm=f.append("feMerge");fm.append("feMergeNode").attr("in","blur");fm.append("feMergeNode").attr("in","SourceGraphic");
+
+  gRoot=svgEl.append("g");
+  lG=gRoot.append("g");nG=gRoot.append("g");
+
+  zoomB=d3.zoom().scaleExtent([0.04,6]).on("zoom",e=>gRoot.attr("transform",e.transform));
+  svgEl.call(zoomB);
+  svgEl.call(zoomB.transform,d3.zoomIdentity.translate(W/2,H/2));
+
+  root=d3.hierarchy(DATA);
+  // Start: depth 2 open (sub-nodes visible), only depth 3 collapsed
+  root.each(d=>{if(d.depth>=3&&d.children){d._children=d.children;d.children=null}});
+  // Also collapse depth-2 nodes that HAVE children (the Gaps sub-categories)
+  root.each(d=>{if(d.depth===2&&d.children&&d.depth<3){d._children=d.children;d.children=null}});
+
+  treeL=d3.tree().size([2*Math.PI,1]).separation((a,b)=>(a.parent===b.parent?1:2)/a.depth);
+  update();
+  bindControls();
+}
+
+// ═══════════════════════════════════════════════
+// UPDATE
+// ═══════════════════════════════════════════════
+function update(){
+  treeL(root);
+  root.each(d=>{
+    if(d.depth===0)d.y=0;
+    else if(d.depth===1)d.y=180;
+    else if(d.depth===2)d.y=340;
+    else d.y=490;
+  });
+
+  // Links
+  const lk=lG.selectAll(".lk").data(root.links(),d=>d.target.data.name+"_"+d.target.depth);
+  lk.enter().append("path").attr("class","lk link").attr("opacity",0)
+    .merge(lk)
+    .transition().duration(380)
+    .attr("d",d3.linkRadial().angle(d=>d.x).radius(d=>d.y))
+    .attr("stroke",d=>nodeColor(d.target))
+    .attr("stroke-width",d=>d.target.depth===1?2:d.target.depth===2?1.5:1)
+    .attr("opacity",d=>{
+      if(searchTerm&&!anyHit(d.target))return 0.04;
+      return d.target.depth===1?0.45:d.target.depth===2?0.35:0.22;
+    });
+  lk.exit().transition().duration(220).attr("opacity",0).remove();
+
+  // Nodes
+  const nd=nG.selectAll(".nd").data(root.descendants(),d=>d.data.name+"_"+d.depth);
+  const ent=nd.enter().append("g").attr("class","nd node").attr("opacity",0)
+    .on("click",onClick).on("dblclick",onDblClick);
+  ent.append("circle");
+  ent.append("text").attr("class","label");
+  ent.append("text").attr("class","badge");
+
+  const all=ent.merge(nd);
+  all.transition().duration(380).attr("opacity",d=>{
+    if(searchTerm&&!anyHit(d))return 0.08;
+    return 1;
+  }).attr("transform",d=>d.depth===0?"translate(0,0)":`rotate(${d.x*180/Math.PI-90}) translate(${d.y},0)`);
+
+  // Circles
+  all.select("circle")
+    .attr("r",d=>[22,11,7,5][d.depth]??4)
+    .attr("fill",d=>d.depth===0?"#6366f1":nodeColor(d))
+    .attr("fill-opacity",d=>d.depth===0?0.9:0.18)
+    .attr("stroke",d=>d.depth===0?"#818cf8":nodeColor(d))
+    .attr("stroke-width",d=>d.depth===0?2.5:d===selectedNode?3:1.5)
+    .attr("stroke-dasharray",d=>d._children?"5 2":null)
+    .attr("filter",d=>d.depth===0?"url(#glow)":null);
+
+  // Labels
+  const textFill=d=>{
+    if(d.depth===0)return"#c7d2fe";
+    if(d.depth===1)return nodeColor(d);
+    return isDark?"#c8d5e8":"#374151";
+  };
+  all.select(".label")
+    .attr("dy","0.32em")
+    .attr("fill",textFill)
+    .attr("stroke",isDark?"#06070d":"#f4f7ff")
+    .attr("stroke-width",3.5)
+    .attr("font-size",d=>[16,11,10,9][d.depth]??9)
+    .attr("font-weight",d=>d.depth<=1?"600":"400")
+    .attr("x",d=>{if(d.depth===0)return 0;const r=[0,11,7,5][d.depth]??4;return d.x<Math.PI?r+5:-(r+5)})
+    .attr("text-anchor",d=>d.depth===0?"middle":d.x<Math.PI?"start":"end")
+    .attr("transform",d=>d.depth>0&&d.x>=Math.PI?"rotate(180)":null)
+    .text(d=>d.data.name);
+
+  // Count badges on collapsed nodes
+  all.select(".badge")
+    .attr("display",d=>d._children?null:"none")
+    .attr("x",0).attr("y",0)
+    .attr("font-size",7).attr("font-weight","700")
+    .attr("fill","#fff").attr("fill-opacity",0.9)
+    .text(d=>d._children?d._children.length:"");
+
+  nd.exit().transition().duration(220).attr("opacity",0).remove();
+}
+
+// ═══════════════════════════════════════════════
+// INTERACTIONS
+// ═══════════════════════════════════════════════
+function onClick(e,d){
+  e.stopPropagation();
+  // Toggle collapse
+  if(d.depth>0){
+    if(d._children){d.children=d._children;d._children=null}
+    else if(d.children){d._children=d.children;d.children=null}
+    update();
+  }
+  // Show detail panel
+  selectedNode=d;
+  showPanel(d);
+}
+
+function onDblClick(e,d){
+  e.stopPropagation();
+  // Zoom into this branch
+  const [x,y]=d3.pointRadial(d.x,d.y);
+  const scale=d.depth===0?1:1.6;
+  svgEl.transition().duration(500)
+    .call(zoomB.transform,d3.zoomIdentity.translate(W/2-x*scale,H/2-y*scale).scale(scale));
+}
+
+svgEl&&svgEl.on("click",()=>{closePanel();selectedNode=null});
+
+function showPanel(d){
+  document.getElementById("pdot").style.background=nodeColor(d);
+  document.getElementById("pname").textContent=d.data.name;
+  document.getElementById("pdesc").textContent=d.data.desc||"(sem descrição)";
+  const meta=[];
+  if(d.depth>0)meta.push(`Profundidade ${d.depth}`);
+  const kids=(d.children||d._children||[]).length;
+  if(kids>0)meta.push(`${kids} sub-nós ${d._children?"(colapsados)":"(abertos)"}`);
+  if(d.data.tags)d.data.tags.forEach(t=>meta.push(t));
+  document.getElementById("pmeta").innerHTML=meta.map(t=>`<span>${t}</span>`).join("");
+  document.getElementById("panel").hidden=false;
+}
+
+function closePanel(){document.getElementById("panel").hidden=true;selectedNode=null}
+
+// ═══════════════════════════════════════════════
+// CONTROLS
+// ═══════════════════════════════════════════════
+function bindControls(){
+  document.getElementById("bexp").onclick=()=>{expAll(root);update()};
+  document.getElementById("bcol").onclick=()=>{
+    root.children?.forEach(b=>{
+      b.children?.forEach(s=>{if(s.children){s._children=s.children;s.children=null}if(s._children)s._children.forEach(colAll)});
+    });
+    update();
+  };
+  document.getElementById("bfit").onclick=()=>{
+    svgEl.transition().duration(500).call(zoomB.transform,d3.zoomIdentity.translate(W/2,H/2));
+  };
+  document.getElementById("bthm").onclick=()=>{
+    isDark=!isDark;document.documentElement.setAttribute("data-theme",isDark?"dark":"light");update();
+  };
+  document.getElementById("pclose").onclick=closePanel;
+
+  // Search
+  const q=document.getElementById("q");
+  q.addEventListener("input",()=>{searchTerm=q.value.trim();update()});
+  q.addEventListener("keydown",e=>{if(e.key==="Escape"){q.value="";searchTerm="";update();q.blur()}});
+
+  // Keyboard shortcuts
+  document.addEventListener("keydown",e=>{
+    if(e.key==="/"&&document.activeElement!==q){e.preventDefault();q.focus()}
+    if(e.key==="Escape"){closePanel();if(document.activeElement===q){q.value="";searchTerm="";update()}}
+  });
+
+  // Click SVG background to close panel
+  document.getElementById("svg").addEventListener("click",function(e){
+    if(e.target===this||e.target.tagName==="svg")closePanel();
+  });
+}
+
+// ═══════════════════════════════════════════════
+// BOOT
+// ═══════════════════════════════════════════════
+document.documentElement.setAttribute("data-theme","dark");
+document.addEventListener("DOMContentLoaded",init);
+</script>

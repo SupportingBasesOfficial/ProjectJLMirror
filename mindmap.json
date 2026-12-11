@@ -1,0 +1,1233 @@
+{
+  "meta": {
+    "version": "2026-11-06",
+    "source": "ReadyJLMirror — varredura profunda do codebase (G1-G38 + features não-G documentadas)",
+    "note": "Fonte de verdade do mapa mental. Atualizar a cada commit de implementação. CORREÇÕES v2: G19 status corrigido para 'missing'; G13 FinOps documentado como parcialmente implementado; G37 Synthetic e G38 On-Call adicionados; +11 routers não documentados mapeados (layout, observability, release, msp cross-tenant, bug reports, client_companies, push, account_security, feature_flags, apm, executive); dev utilities authority e async_ops documentados; config_drift scan debt documentado."
+  },
+  "id": "root",
+  "name": "JLMirror",
+  "info": "IT Operations OS — B2B SaaS multi-tenant. Zabbix = primeiro adapter. ReadyJLMirror = C:\\Projects\\ReadyJLMirror",
+  "children": [
+    {
+      "id": "g1_identity",
+      "name": "G1 — Identity & Access",
+      "domain": "platform",
+      "gNumber": "G1",
+      "access": "platform",
+      "status": "implemented",
+      "info": "Tenants, Principals, Memberships, Delegated Grants, Browser Sessions, Custom Roles. Auth: Keycloak OIDC (prod) / DevSessionStore in-memory (dev). Sessões em g1.browser_sessions com SHA-256 digest do handle. CSRF digest. IDP session ref para back-channel logout.",
+      "files": ["sql/g1/001_g1_identity.sql", "sql/g1/004_organization_access.sql", "sql/g1/007_custom_roles.sql", "bff/sessions.py", "shared/auth.py", "shared/access.py", "shared/context.py"],
+      "constraints": ["NEVER rotate cred-binding-1 (ee1c102a...) — Zabbix token PERMANENTE", "NEVER rotate cred-zbx-prod-1 (098ce32c...) — Zabbix prod token PERMANENTE"],
+      "refs": ["ADR-005: Keycloak + PostgreSQL sessions", "organization-operating-model-contract.md §8"],
+      "children": [
+        {
+          "id": "g1_rbac",
+          "name": "RBAC (8 perms, 5 roles)",
+          "domain": "platform",
+          "status": "implemented",
+          "info": "8 permissões: tenant:read, tenant:admin, monitoring:read, monitoring:operate, alerting:read, alerting:operate, observability:read, audit:read. 5 roles built-in: admin (all), operator, member (=operator), viewer (read), auditor. Custom roles via g1.tenant_roles. Display principal = read-only subset. Platform admin = cross-tenant full access. Delegated grants: grants temporais com resource_scope.",
+          "files": ["shared/access.py", "sql/g1/007_custom_roles.sql"],
+          "constraints": ["Deny-by-default: roles são templates, não source of truth (§8)", "Platform admin: privilégio é cross-tenant reach, não vocabulary diferente"],
+          "refs": []
+        },
+        {
+          "id": "g1_sessions",
+          "name": "Session Authority (PgSessionStore)",
+          "domain": "platform",
+          "status": "implemented",
+          "info": "Dev: DevSessionStore (in-memory, process-scoped — NOT prod). Prod: PgSessionStore em g1.browser_sessions. Handle nunca persisted — só SHA-256 digest. Fail-closed: missing/stale evidence denies. bind_tenant vincula workspace. rotate_session para renovação.",
+          "files": ["bff/sessions.py", "shared/auth.py"],
+          "constraints": ["ADR-005: dev adapters NOT suitable for production", "Session lifetime: 8h default"],
+          "refs": ["ADR-005"]
+        },
+        {
+          "id": "g1_account_security",
+          "name": "Account Security (Sessions + MFA + LGPD)",
+          "domain": "platform",
+          "status": "implemented",
+          "info": "Gestão de segurança de conta do principal. Endpoints GET/DELETE /account/sessions (via Keycloak Admin API, revogação de sessões individuais), GET /account/mfa/status, POST /account/mfa/setup (retorna secret + otpauth URI), POST /account/mfa/verify (TOTP ±30s), DELETE /account/mfa (remove OTP credential do Keycloak). LGPD: POST /account/lgpd/export (dados pessoais do principal), POST /account/lgpd/deletion-request (request de exclusão com dedup, tabela g1.lgpd_deletion_requests). Implementado via shared.keycloak_admin.",
+          "files": ["api/routers/account_security.py"],
+          "constraints": ["MFA setup: secret retornado APENAS no setup — não persistido no JLMirror, só no Keycloak", "LGPD deletion request é deduped — não cria duplicata se pending/processing"],
+          "refs": []
+        },
+        {
+          "id": "g1_layout",
+          "name": "User Layout Persistence",
+          "domain": "platform",
+          "status": "implemented",
+          "info": "Persistência de layout de UI por principal. GET /api/v1/layout?view_type=X&view_key=Y (retorna {} se não existir), PUT /api/v1/layout (upsert). view_type aceito: dashboard, tv_mode, device_panel, incident_board. Limite: 64KB por blob. Tabela g1.user_layout. Permite restaurar disposição de painéis entre sessões.",
+          "files": ["api/routers/layout.py"],
+          "constraints": ["layout JSON máximo 64KB"],
+          "refs": []
+        },
+        {
+          "id": "g1_dev_authority",
+          "name": "Dev Authority API (dev-only)",
+          "domain": "platform",
+          "status": "implemented",
+          "info": "Endpoints de desenvolvimento para testar session authority e fencing. POST /auth/session/issue, POST /auth/session/retire (browser sessions dev). POST /fence/bootstrap, POST /fence/acquire, GET /fence/current/{scope_id} (distributed fencing dev). TODOS retornam 403 fora de is_development. Usa jlmirror_authority.session e jlmirror_authority.fencing libs internas.",
+          "files": ["api/routers/authority.py"],
+          "constraints": ["ALL endpoints return 403 outside development mode — zero prod surface"],
+          "refs": []
+        }
+      ]
+    },
+    {
+      "id": "realtime",
+      "name": "Monitoramento (Realtime)",
+      "domain": "realtime",
+      "info": "Pipeline de coleta Zabbix: validação → inventário → métricas → problems → health → outbox.",
+      "children": [
+        {
+          "id": "g2",
+          "name": "G2 — Source Onboarding",
+          "domain": "realtime",
+          "gNumber": "G2",
+          "access": "tenant:admin",
+          "status": "implemented",
+          "info": "Onboarding de monitoring source (Zabbix). Validação endpoint + credential via jlmirror_monitoring. Token escrito atomicamente em CREDENTIALS_DIR/<ref>.token (0600). Apenas binding ref no DB — token nunca toca o DB. BFF: apps/g2-monitoring-source-onboarding/bff_server.py",
+          "files": ["apps/g2-monitoring-source-onboarding/bff_server.py", "api/routers/onboarding.py", "providers/credentials.py", "workers/validation.py", "sql/monitoring/001_monitoring_core.sql"],
+          "constraints": ["Token never reaches PostgreSQL — only binding ref stored", "Credential write is atomic (temp + rename, 0600 perms)"],
+          "refs": []
+        },
+        {
+          "id": "g3",
+          "name": "G3 — Resource Inventory",
+          "domain": "realtime",
+          "gNumber": "G3",
+          "access": "monitoring:read",
+          "status": "implemented",
+          "info": "Inventário de hosts Zabbix. Cadência: SCHED_INVENTORY_SECONDS=1800. Worker inventory → Zabbix host.get. TimescaleDB histórico. BFF: apps/g3-resource-inventory/bff_server.py",
+          "files": ["apps/g3-resource-inventory/bff_server.py", "workers/inventory.py", "sql/monitoring/002_host_inventory.sql", "sql/monitoring/016_resource_host_groups.sql"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "g4",
+          "name": "G4 — Metrics",
+          "domain": "realtime",
+          "gNumber": "G4",
+          "access": "monitoring:read",
+          "status": "implemented",
+          "info": "Métricas de performance dos hosts. Definições em monitoring.metric_definitions. Estado atual + histórico em TimescaleDB (hypertable). Cadência: SCHED_METRICS_SECONDS=3600. BFF: apps/g4-metrics/bff_server.py",
+          "files": ["apps/g4-metrics/bff_server.py", "workers/metrics.py", "workers/history.py", "sql/monitoring/003_metric_definitions.sql", "sql/monitoring/004_metric_current_state.sql", "sql/monitoring/005_metric_history.sql"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "g5",
+          "name": "G5 — Problem Health",
+          "domain": "realtime",
+          "gNumber": "G5",
+          "access": "monitoring:read",
+          "status": "implemented",
+          "info": "Estado de problems (triggers Zabbix ativos) e health projection. Cadência: SCHED_PROBLEM_SECONDS=60, SCHED_CURRENT_SECONDS=300. Workers: problem_state, current_state, health. BFF: apps/g5-problem-health/",
+          "files": ["apps/g5-problem-health/bff_server.py", "workers/problem_state.py", "workers/current_state.py", "workers/health.py", "sql/monitoring/006_problem_state.sql", "sql/monitoring/007_health_projection.sql"],
+          "constraints": [],
+          "refs": []
+        }
+      ]
+    },
+    {
+      "id": "alerting_domain",
+      "name": "Alerting & Intel",
+      "domain": "intel",
+      "info": "Transport → evaluação de policy (G7) → lifecycle (create/resolve) → AIOps advisory (G12). NUNCA: AIOps cria alertas.",
+      "children": [
+        {
+          "id": "g6",
+          "name": "G6 — Monitoring→Alerting Transport",
+          "domain": "data",
+          "gNumber": "G6",
+          "access": "internal",
+          "status": "implemented",
+          "info": "Worker consumer do outbox de monitoring. Aceita: monitoring.problem-state.changed e monitoring.health-projection.changed. Create-or-observe receipt (inbox law — idempotente). Quarantine se envelope inválido. NUNCA cria/resolve Alerts.",
+          "files": ["workers/alerting_transport.py", "sql/z_integration/001_monitoring_publication_bridge.sql", "sql/z_integration/002_alerting_consumer.sql"],
+          "constraints": ["G6 NEVER creates/resolves Alerts — only durabilizes resync responsibility", "Duplicate delivery never duplicates responsibility (inbox law)"],
+          "refs": []
+        },
+        {
+          "id": "g7",
+          "name": "G7 — Alert Policy Lifecycle",
+          "domain": "intel",
+          "gNumber": "G7",
+          "access": "alerting:operate",
+          "status": "implemented",
+          "info": "Motor de avaliação de políticas. Roda após resync do transport. Rele canonical Monitoring owner state. Aplica políticas enabled → cria ou resolve Alert. Idempotente por decision_hash(tenant, policy, version, subject, revision, effect). Severidades: unknown(0) < informational(1) < warning(2) < degraded(3) < critical(4).",
+          "files": ["shared/alerting_eval.py", "sql/alerting/001_alert_core.sql", "sql/alerting/002_g7_policy_lifecycle.sql", "api/routers/alerting.py"],
+          "constraints": ["Currentness law: non-current source evidence produces NO lifecycle effect", "Policies are IMMUTABLE and append-only — no delete, no edit"],
+          "refs": []
+        },
+        {
+          "id": "g8",
+          "name": "G8 — Human Operations",
+          "domain": "intel",
+          "gNumber": "G8",
+          "access": "alerting:operate",
+          "status": "implemented",
+          "info": "Assign, acknowledge, visibility requirement, operation receipt. Operações humanas no alert lifecycle. Recibo de operação imutável.",
+          "files": ["api/routers/human_ops.py", "sql/z_integration/003_g8_human_operations.sql"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "g12",
+          "name": "G12 — AIOps (advisory apenas)",
+          "domain": "intel",
+          "gNumber": "G12",
+          "access": "observability:read",
+          "status": "partial",
+          "info": "Análise por IA (Claude via Anthropic API). Findings são ADVISORY apenas. Anomaly detection, failure prediction, capacity planning. ANTHROPIC_API_KEY necessário. Worker aiops. 3 abas em AIOpsPage: anomalias, previsões, capacidade.",
+          "files": ["workers/aiops.py", "api/routers/aiops.py", "sql/aiops/001_g12_aiops_core.sql"],
+          "constraints": ["INVARIANT: AIOps findings NEVER create or resolve Alerts (ALERT ≠ AIOPS FINDING)", "ANTHROPIC_API_KEY must be set to enable (dev default: empty = disabled)"],
+          "refs": ["G12-G15 needs formal PO unlock before expanding scope"]
+        },
+        {
+          "id": "g16",
+          "name": "G16 — Alert Policy Management UI",
+          "domain": "intel",
+          "gNumber": "G16",
+          "access": "alerting:operate",
+          "status": "implemented",
+          "info": "Frontend para gestão de alert policies. API já tinha CRUD completo. G16 expõe na shell como nav 'Policies'. Policies: imutáveis, append-only. policy_id (slug) + source_kind. Condição: problem_min_severity (Zabbix) ou health_classes.",
+          "files": ["api/routers/alerting.py", "vendor/ProjectJLMirror/docs/16-implementation-readiness/72-g16-alert-policy-management-decision-record.md"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "g34",
+          "name": "G34 — Alertmanager Source",
+          "domain": "intel",
+          "gNumber": "G34",
+          "access": "alerting:operate",
+          "status": "implemented",
+          "info": "Integração com Prometheus Alertmanager como fonte de alertas. Endpoints de ingest na API. Permite receber alertas de stacks Prometheus sem Zabbix.",
+          "files": ["api/routers/alertmanager_ingest.py", "sql/g1/019_g34_alertmanager.sql"],
+          "constraints": [],
+          "refs": []
+        }
+      ]
+    },
+    {
+      "id": "itsm_domain",
+      "name": "ITSM & Incidents",
+      "domain": "itsm",
+      "info": "ITSM sync, incident response, escalação e changes.",
+      "children": [
+        {
+          "id": "g10",
+          "name": "G10 — ITSM Incidents",
+          "domain": "itsm",
+          "gNumber": "G10",
+          "access": "alerting:read",
+          "status": "implemented",
+          "info": "Modelo canônico g10.itsm-incident@1. Sync outbox com lease, retry. Dev: ITSM_PROVIDER_URL vazio = simulação determinística (dev-ticket-* refs). Prod: URL governada + credential binding. Worker itsm_sync.",
+          "files": ["workers/itsm_sync.py", "api/routers/itsm.py", "sql/z_integration/005_g10_itsm.sql"],
+          "constraints": ["Dev: ITSM_PROVIDER_URL empty = simulated provider (deterministic dev-ticket-* refs)"],
+          "refs": ["G19 ITSM Webhook Adapter"]
+        },
+        {
+          "id": "g11",
+          "name": "G11 — Incident Response",
+          "domain": "itsm",
+          "gNumber": "G11",
+          "access": "alerting:operate",
+          "status": "implemented",
+          "info": "Canais de notificação, scripts de remediação, políticas de escalonamento, execução controlada de playbooks. ApplicationErrorEvent push API + IncidentResponsePolicy. Worker incident_response.",
+          "files": ["workers/incident_response.py", "api/routers/incident_response.py", "sql/z_integration/008_g11_incident_response.sql"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "g19",
+          "name": "G19 — ITSM Webhook Adapter",
+          "domain": "itsm",
+          "gNumber": "G19",
+          "access": "alerting:operate",
+          "status": "missing",
+          "info": "NENHUM CÓDIGO EXISTE. Apenas decisão arquitetural documentada. Não há router, worker, schema ou qualquer linha de código para este componente. Status anterior 'implemented' estava ERRADO.",
+          "files": [],
+          "constraints": [],
+          "refs": ["vendor/ProjectJLMirror/docs/16-implementation-readiness/75-g19-itsm-webhook-adapter-decision-record.md"]
+        },
+        {
+          "id": "g23",
+          "name": "G23 — Escalation Policies",
+          "domain": "itsm",
+          "gNumber": "G23",
+          "access": "alerting:operate",
+          "status": "implemented",
+          "info": "Políticas de escalonamento de alertas. Linked a alert_policy via escalation_policy_id. Worker escalation processa pending escalations. Campo linked_alert_policy_id na interface frontend.",
+          "files": ["workers/escalation.py", "api/routers/escalation.py", "sql/alerting/004_g23_escalation.sql"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "g30",
+          "name": "G30 — ITSM Change Management",
+          "domain": "itsm",
+          "gNumber": "G30",
+          "access": "alerting:operate",
+          "status": "implemented",
+          "info": "Gestão de changes ITSM. Integração com pipeline de alertas para correlacionar mudanças com incidents.",
+          "files": ["api/routers/changes.py", "sql/g1/015_g30_itsm_changes.sql"],
+          "constraints": [],
+          "refs": []
+        }
+      ]
+    },
+    {
+      "id": "notif_domain",
+      "name": "Notificações",
+      "domain": "notif",
+      "info": "Delivery multi-canal com outbox, callbacks HMAC e supressão por manutenção (G20) / snooze (G21).",
+      "children": [
+        {
+          "id": "g9",
+          "name": "G9 — Notification Delivery",
+          "domain": "notif",
+          "gNumber": "G9",
+          "access": "alerting:read",
+          "status": "implemented",
+          "info": "Canais: WhatsApp (padrão), Email SMTP (email_smtp@1), Slack (slack@1). At-least-once safe via dispatch_identity dedup. Outbox: intent → dispatch → attempt → evidence. NOTIFICATION_CALLBACK_SECRET para HMAC callbacks HMAC-SHA256. Provider callback: POST /alerting/notifications/callback (unbindable→poisoned, replay window 10min). API: POST /alerting/alerts/{alert_id}/notifications (create intent), GET /alerting/notifications, GET /alerting/notifications/{intent_id} (detail + attempts + evidence + retry_policy). WHATSAPP_API_URL configurável.",
+          "files": ["workers/notification_dispatch.py", "providers/whatsapp.py", "providers/email.py", "providers/slack.py", "sql/z_integration/004_g9_notification.sql", "api/routers/notifications.py"],
+          "constraints": ["G20: suppress during maintenance window (g20_is_in_maintenance) — releases dispatch", "G21: suppress while snoozed (g21_is_snoozed) — releases dispatch", "NOTIFICATION_CALLBACK_SECRET must be set in prod", "Unbindable callbacks parked as poisoned under platform pseudo-tenant"],
+          "refs": ["G22 email", "G29 Slack"]
+        },
+        {
+          "id": "g20",
+          "name": "G20 — Maintenance Windows",
+          "domain": "notif",
+          "gNumber": "G20",
+          "access": "monitoring:operate",
+          "status": "implemented",
+          "info": "Janelas de manutenção por monitoring source. Suprime notificações durante a janela. Function: monitoring.g20_is_in_maintenance(tenant_id, source_id). Dispatch released — retry automático quando janela expirar.",
+          "files": ["api/routers/maintenance.py", "sql/monitoring/020_maintenance_window.sql"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "g21",
+          "name": "G21 — Alert Snooze",
+          "domain": "notif",
+          "gNumber": "G21",
+          "access": "alerting:operate",
+          "status": "implemented",
+          "info": "Snooze de alertas individuais. Suprime notificações enquanto snoozed. Function: alerting.g21_is_snoozed(tenant_id, alert_id). Dispatch released — retry após expiração.",
+          "files": ["sql/alerting/003_g21_alert_snooze.sql"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "g22",
+          "name": "G22 — Email Notifications",
+          "domain": "notif",
+          "gNumber": "G22",
+          "access": "alerting:read",
+          "status": "implemented",
+          "info": "Canal email SMTP (channel_class: email_smtp@1). Provider: providers/email.py. SMTP configurado via tenant settings.",
+          "files": ["providers/email.py", "sql/z_integration/012_g22_email_notification.sql"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "g29",
+          "name": "G29 — Slack Notifications",
+          "domain": "notif",
+          "gNumber": "G29",
+          "access": "alerting:read",
+          "status": "implemented",
+          "info": "Canal Slack (channel_class: slack@1). Provider: providers/slack.py. Token via credential binding. Webhook URL configurável via G22 notification-channels. Test endpoint POST /alerting/notification-channels/{dest_id}/test.",
+          "files": ["providers/slack.py"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "g_push",
+          "name": "Web Push (VAPID)",
+          "domain": "notif",
+          "access": "tenant:read",
+          "status": "implemented",
+          "info": "Notificações push browser via RFC 8292 VAPID. Padrão trigger-only: POST envia push vazio, service worker chama GET /api/v1/push/latest para conteúdo. Endpoints: GET /push/vapid-public-key, POST /push/subscribe, DELETE /push/unsubscribe, GET /push/subscriptions, GET /push/latest, POST /push/send-test. Tabela g1.push_subscription. VAPID_PRIVATE_KEY e VAPID_PUBLIC_KEY (ES256). Feature flag: module_push.",
+          "files": ["api/routers/push.py"],
+          "constraints": ["VAPID keys devem ser configuradas (ES256) — sem fallback", "Trigger-only: payload vazio para manter criptografia simples"],
+          "refs": []
+        },
+        {
+          "id": "g_notif_channels",
+          "name": "G22 — Notification Channels (Destinos)",
+          "domain": "notif",
+          "gNumber": "G22",
+          "access": "alerting:read",
+          "status": "implemented",
+          "info": "Configuração de destinos de notificação por tenant. GET/POST /alerting/notification-channels, POST /alerting/notification-channels/{id}/test, DELETE /alerting/notification-channels/{id}. Channels: whatsapp_business@1, email_smtp@1, slack@1. Slack: valida hooks.slack.com prefix. Test endpoint para verificar integração. SECURITY DEFINER role g22_dest_app_invoker para escrita. Router: api/routers/notifications.py (junto com G9).",
+          "files": ["api/routers/notifications.py", "sql/z_integration/012_g22_email_notification.sql"],
+          "constraints": ["Slack: destination_ref DEVE começar com https://hooks.slack.com/"],
+          "refs": ["G9 Notification Delivery (mesmo arquivo router)"]
+        }
+      ]
+    },
+    {
+      "id": "team_domain",
+      "name": "Team & NOC",
+      "domain": "team",
+      "info": "Gestão de equipes, oncall e NOC dashboard realtime via SSE.",
+      "children": [
+        {
+          "id": "g17",
+          "name": "G17 — Team Management",
+          "domain": "team",
+          "gNumber": "G17",
+          "access": "tenant:admin",
+          "status": "implemented",
+          "info": "Gestão de membros e roles do tenant. PATCH /tenant/members/{id} para atualização de role. Frontend: TeamPage. i18n pt-BR/en.",
+          "files": ["api/routers/tenant.py"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "g18",
+          "name": "G18 — Realtime NOC Dashboard",
+          "domain": "team",
+          "gNumber": "G18",
+          "access": "monitoring:read",
+          "status": "implemented",
+          "info": "NOC live stream via SSE (Server-Sent Events). GET /api/v1/noc/stream. Snapshot a cada 5s: active alerts (últimos 50) + monitoring sources. Sem polling — push automático.",
+          "files": ["api/routers/noc_stream.py"],
+          "constraints": ["HTTP/1.1 SSE limit: 6 connections per browser per domain — use HTTP/2 in prod"],
+          "refs": []
+        },
+        {
+          "id": "g38_oncall_team",
+          "name": "G38 — On-Call (ref → sla_reports/g38)",
+          "domain": "team",
+          "access": "tenant:admin",
+          "status": "implemented",
+          "info": "Ver nó G38 completo em sla_reports. Rotações de plantão com shifts time-bounded. GET /oncall/current disponível no NOC context.",
+          "files": ["api/routers/oncall.py"],
+          "constraints": [],
+          "refs": ["sla_reports/g38"]
+        }
+      ]
+    },
+    {
+      "id": "msp_domain",
+      "name": "MSP & Platform",
+      "domain": "msp",
+      "info": "Funcionalidades MSP: onboarding, billing, branding, API keys, status page, client portal.",
+      "children": [
+        {
+          "id": "g24",
+          "name": "G24 — Public Status Page",
+          "domain": "msp",
+          "gNumber": "G24",
+          "access": "public",
+          "status": "implemented",
+          "info": "Página de status pública por tenant. Configurável por tenant admin. Mostra saúde dos serviços monitorados sem autenticação.",
+          "files": ["api/routers/status_page.py", "sql/g1/011_g24_status_page.sql"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "g25",
+          "name": "G25 — Tenant Self-Service Onboarding",
+          "domain": "msp",
+          "gNumber": "G25",
+          "access": "platform",
+          "status": "implemented",
+          "info": "Self-service onboarding de novos tenants. Platform admin provisiona organização + tenant + principal via Keycloak Admin API. POST /platform/tenants.",
+          "files": ["api/routers/platform.py", "sql/g1/012_g25_onboarding.sql"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "g26",
+          "name": "G26 — Billing Stub Adapter",
+          "domain": "msp",
+          "gNumber": "G26",
+          "access": "platform",
+          "status": "partial",
+          "info": "Adapter de billing (stub). Feature flag: billing. Worker finops para rastreamento de uso. Coleta usage metrics para billing futuro.",
+          "files": ["api/routers/billing.py", "workers/finops.py"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "g27",
+          "name": "G27 — API Keys",
+          "domain": "msp",
+          "gNumber": "G27",
+          "access": "tenant:admin",
+          "status": "implemented",
+          "info": "API Keys para integração programática. Tabela g1.api_key_bindings. Rate limiting por key. Alternativa a sessões browser.",
+          "files": ["sql/g1/013_g27_api_keys.sql", "sql/g1/024_api_rate_limit.sql", "api/routers/api_keys.py"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "g28",
+          "name": "G28 — White-Label Branding",
+          "domain": "msp",
+          "gNumber": "G28",
+          "access": "tenant:admin",
+          "status": "implemented",
+          "info": "Branding por tenant: logo, cores, domínio customizado. Tenant Settings (SMTP, timezone, idioma). Feature flag: tenant_settings. 3 abas: SMTP / Branding / Preferências.",
+          "files": ["api/routers/branding.py", "api/routers/tenant_settings.py", "sql/g1/014_g28_branding.sql"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "g_client_portal",
+          "name": "Client Portal",
+          "domain": "msp",
+          "access": "tenant:read",
+          "status": "implemented",
+          "info": "Visão read-only para clientes finais MSP. GET /portal/{overview,alerts,incidents,sla,status}. 5 endpoints: overview (alerts+incidents+SLA 30d), /alerts, /incidents, /sla (by policy com compliance_pct), /status (overall_status: operational/degraded/partial_outage/outage). Acessa itsm via INVOKER_ROLE boundary.",
+          "files": ["api/routers/client_portal.py"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "g_client_companies",
+          "name": "Client Companies (MSP Empresas)",
+          "domain": "msp",
+          "access": "tenant:admin",
+          "status": "implemented",
+          "info": "CRUD de empresas cliente MSP. Empresa = unidade de scope que agrupa hostgroups de uma ou mais sources. Endpoints: GET/POST /companies, GET/PATCH/DELETE /companies/{id}, GET/PUT /companies/{id}/scope (replace por source), DELETE /companies/{id}/scope/{scope_id}, GET/POST/DELETE /companies/{id}/members. Roles de membro: viewer/operator/manager. Tabelas: g1.client_companies, monitoring.company_hostgroup_scope, g1.company_memberships. Auditado.",
+          "files": ["api/routers/client_companies.py"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "g_msp_overview",
+          "name": "MSP Cross-Tenant Overview",
+          "domain": "msp",
+          "access": "tenant:read",
+          "status": "implemented",
+          "info": "Visão agregada de todos os tenants clientes com acesso delegado. GET /api/v1/msp/overview: alert+incident counts por tenant (via g1.msp_tenant_overview SQL function). GET /api/v1/msp/clients: lista de tenant IDs com delegation grant. Platform admins veem todos os tenants. Distinto do Client Portal (que é view do próprio tenant).",
+          "files": ["api/routers/msp.py"],
+          "constraints": ["Platform admins veem todos via role=platform (não via delegation)"],
+          "refs": []
+        },
+        {
+          "id": "g_feature_flags",
+          "name": "Feature Flags",
+          "domain": "msp",
+          "access": "tenant:admin",
+          "status": "implemented",
+          "info": "Controle de features por tenant. GET /feature-flags (lista), GET /feature-flags/check/{key}, PUT /feature-flags/{key} (upsert), POST /feature-flags/reset (re-seed defaults). 14 flags defaults: module_aiops, module_finops, module_synthetic, module_oncall, module_kb, module_drift, module_executive, module_reports, module_automation, module_sla, module_maintenance, module_chatops (false), module_push (false), module_client_portal (false). Tabela g1.feature_flag.",
+          "files": ["api/routers/feature_flags.py"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "g_bug_reports",
+          "name": "Bug Reports (In-App Feedback)",
+          "domain": "msp",
+          "access": "tenant:read",
+          "status": "implemented",
+          "info": "Feedback de bugs in-app. POST /bugs (criar — qualquer autenticado), GET /bugs (listar — tenant:admin), PATCH /bugs/{id} (atualizar status — tenant:admin). Status: open/in_progress/resolved/wont_fix. Captura: screen_id, screen_url, error_info (JSON), user_agent. Tabela g1.bug_reports.",
+          "files": ["api/routers/bugreport.py"],
+          "constraints": [],
+          "refs": []
+        }
+      ]
+    },
+    {
+      "id": "sla_reports",
+      "name": "SLA & Reports",
+      "domain": "data",
+      "info": "SLA tracking, scheduled reports e FinOps.",
+      "children": [
+        {
+          "id": "g31",
+          "name": "G31 — SLA",
+          "domain": "data",
+          "gNumber": "G31",
+          "access": "observability:read",
+          "status": "implemented",
+          "info": "SLA tracking por alert policy. Worker sla_checker processa violações. Conformidade SLA no Client Portal. Feature flag: sla. Histórico 30d.",
+          "files": ["workers/sla_checker.py", "api/routers/sla.py", "sql/g1/016_g31_sla.sql"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "g32",
+          "name": "G32 — Automation Runtime",
+          "domain": "intel",
+          "gNumber": "G32",
+          "access": "alerting:operate",
+          "status": "implemented",
+          "info": "Scripts de automação, runs e logs de execução. Worker automation_runner. Integrado com G11 Incident Response (script picker). Feature flag: automation.",
+          "files": ["workers/automation_runner.py", "api/routers/automation.py", "sql/g1/017_g32_automation.sql"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "g33",
+          "name": "G33 — Scheduled Reports",
+          "domain": "data",
+          "gNumber": "G33",
+          "access": "tenant:admin",
+          "status": "implemented",
+          "info": "Templates, schedules, subscribers, histórico de entregas. POST /templates/{id}/trigger para ad-hoc. Worker report_sender. Feature flag: reports.",
+          "files": ["workers/report_sender.py", "api/routers/reports.py", "sql/g1/018_g33_reports.sql"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "g35",
+          "name": "G35 — Infrastructure Governance",
+          "domain": "infra",
+          "gNumber": "G35",
+          "access": "monitoring:operate",
+          "status": "implemented",
+          "info": "Tracker de certificados TLS (cert_checker via api/routers/infra.py), config drift detection (api/routers/config_drift.py). Drift: GET/POST /drift/baselines, DELETE /drift/baselines/{id}, POST /drift/scan (compara baselines com observações), GET /drift/events (filtro state/source_id), POST /drift/events/{id}/acknowledge|resolve, GET /drift/summary. NOTA: scan loop ainda não conecta ao metric_observation (schema mismatch pendente). Synthetic agora em G37. Workers: cert_checker, synthetic_checker, config_drift.",
+          "files": ["workers/cert_checker.py", "workers/synthetic_checker.py", "workers/config_drift.py", "api/routers/infra.py", "api/routers/config_drift.py"],
+          "constraints": ["drift scan: metric_observation lookup skip — schema mismatch entre source_id string e UUID FK (debt)"],
+          "refs": ["G37 — Synthetic Monitoring (separado)"]
+        },
+        {
+          "id": "g36",
+          "name": "G36 — Knowledge Base",
+          "domain": "know",
+          "gNumber": "G36",
+          "access": "tenant:read",
+          "status": "implemented",
+          "info": "Artigos de knowledge base com busca e deep-link ?article=<id>. Sanitização XSS via DOMPurify + marked. Feature flag: kb. CRUD de artigos.",
+          "files": ["api/routers/kb.py", "sql/g1/021_g36_knowledge_base.sql"],
+          "constraints": ["XSS: sempre sanitizar com DOMPurify antes de renderizar markdown — vulnerabilidade real (já corrigida)"],
+          "refs": []
+        },
+        {
+          "id": "g13",
+          "name": "G13 — FinOps (Metering Read-Only)",
+          "domain": "data",
+          "gNumber": "G13",
+          "access": "tenant:read",
+          "status": "partial",
+          "info": "API read-only de usage metering e visibilidade de entitlements. Endpoints: GET /api/v1/finops/summary (contract + entitlements + último snapshot de meters), GET /api/v1/finops/usage (histórico 7-90 dias). Lê de g1.contracts, g1.entitlements, g1.usage_meters. SEM pricing logic, SEM quota enforcement. G14-G15 (expansão de AIOps além do advisory) ainda locked.",
+          "files": ["api/routers/finops.py", "workers/finops.py"],
+          "constraints": ["Read-only — sem pricing ou enforcement neste G13 parcial", "g1.contracts e g1.entitlements devem existir para retornar dados reais"],
+          "refs": ["G14-G15 locked — ver locked_features"]
+        },
+        {
+          "id": "g37",
+          "name": "G37 — Synthetic Monitoring",
+          "domain": "data",
+          "gNumber": "G37",
+          "access": "monitoring:operate",
+          "status": "implemented",
+          "info": "Checks HTTP e TCP com agendamento. CRUD completo de checks (create/list/update/delete). Validação de segurança: bloqueia IPs privados/loopback/link-local e hostnames Docker sem ponto (SSRF prevention). Execução on-demand POST /checks/{id}/run. Histórico de resultados GET /checks/{id}/results. Tabelas: monitoring.synthetic_check, monitoring.synthetic_result. Worker: workers/synthetic_checker.py. Cadência por interval_seconds configurável (30s-24h).",
+          "files": ["api/routers/synthetic.py", "workers/synthetic_checker.py", "sql/g1/011_g24_status_page.sql"],
+          "constraints": ["SSRF: DNS resolution at validation time — fail-closed (DNS error → rejected)", "Only public IPs/hosts allowed — Docker service names blocked"],
+          "refs": ["G35 Infrastructure Governance (cert + drift workers)"]
+        },
+        {
+          "id": "g38",
+          "name": "G38 — On-Call Scheduling",
+          "domain": "team",
+          "gNumber": "G38",
+          "access": "tenant:admin",
+          "status": "implemented",
+          "info": "Rotações de plantão com shifts time-bounded. CRUD de schedules (create/list/delete) e shifts (add/list/delete). GET /oncall/current retorna quem está de plantão agora em todos os schedules ativos. Timezones: 12 fusos predefinidos. Tabelas: g1.oncall_schedule, g1.oncall_shift. Feature flag: module_oncall.",
+          "files": ["api/routers/oncall.py"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "g_executive",
+          "name": "Executive Dashboard",
+          "domain": "data",
+          "access": "tenant:admin",
+          "status": "implemented",
+          "info": "KPI overview global para gestão. GET /api/v1/executive/overview. Agrega: alertas (active/resolved_24h/total), incidents (open/in_progress/resolved/closed via invoker G10), changes (by state), monitoring sources (total/enabled/disabled), SLA breaches (últimos 30d), top tenants por alert volume (platform_admin only). Scoped por tenant (admin) ou cross-tenant (platform_admin).",
+          "files": ["api/routers/executive.py"],
+          "constraints": [],
+          "refs": []
+        }
+      ]
+    },
+    {
+      "id": "locked_features",
+      "name": "G14-G15 (Locked — PO Unlock Required)",
+      "domain": "platform",
+      "access": "locked",
+      "status": "locked",
+      "info": "Features G14, G15 requerem desbloqueio formal do Product Owner antes de qualquer implementação. NOTA: G13 FinOps básico (read-only metering) foi implementado — ver nó G13 em sla_reports. G14-G15 (expansão de AIOps além do advisory) continuam locked.",
+      "files": [],
+      "constraints": ["G14-G15 needs formal PO unlock before implementing", "DO NOT implement without explicit PO authorization"],
+      "refs": []
+    },
+    {
+      "id": "flows",
+      "name": "Fluxos de Dados",
+      "domain": "data",
+      "info": "Pipelines end-to-end do sistema — como dados fluem de ponta a ponta.",
+      "children": [
+        {
+          "id": "flow_zabbix_alert",
+          "name": "Zabbix → Alert Pipeline",
+          "domain": "data",
+          "status": "implemented",
+          "info": "1. Scheduler enfileira problem_state_sync op → 2. Worker problem_state: resolve credential (chain: OpenBao→file→env) + validate egress → 3. Zabbix API (problem.get active, dedup by eventid) → 4. canonical projection em monitoring.monitoring_problem → 5. Outbox event (monitoring.problem-state.changed) → 6. Worker alerting_transport: inbox receipt (idempotente por identity) → 7. alerting_eval.evaluate_problem_policies: rele canonical state → 8. Alert create/resolve em alerting.alert (G7)",
+          "files": ["workers/problem_state.py", "workers/alerting_transport.py", "shared/alerting_eval.py", "workers/outbox_dispatcher.py"],
+          "constraints": ["Currentness law: só evidência com operational_evidence_state='current' produz efeito", "SKIP LOCKED em outbox claims — thread-safe para múltiplos workers"],
+          "refs": []
+        },
+        {
+          "id": "flow_alert_notif",
+          "name": "Alert → Notificação Pipeline",
+          "domain": "notif",
+          "status": "implemented",
+          "info": "1. Alert criado (G7) → 2. notification_intent gerada → 3. Worker notification_dispatch: claim dispatch (SKIP LOCKED + claim token) → 4. Check G20 manutenção (g20_is_in_maintenance) → 5. Check G21 snooze (g21_is_snoozed) → 6. Provider (WhatsApp/Email/Slack) → 7. Attempt evidence + delivery projection → 8. Callback HMAC para confirmação → 9. Retry em falha de provider",
+          "files": ["workers/notification_dispatch.py", "providers/whatsapp.py", "providers/email.py", "providers/slack.py"],
+          "constraints": ["At-least-once safe via dispatch_identity dedup", "G20/G21: dispatch released (não cancelado) → retry futuro automático"],
+          "refs": []
+        },
+        {
+          "id": "flow_alert_itsm",
+          "name": "Alert → ITSM Pipeline",
+          "domain": "itsm",
+          "status": "implemented",
+          "info": "1. Alert criado → 2. ITSM sync op enfileirada → 3. Worker itsm_sync: lease → 4. Adapter ITSM (URL governada + credential) → 5. itsm.itsm_incident com canonical model (g10.itsm-incident@1) → 6. Retry com backoff em falha",
+          "files": ["workers/itsm_sync.py"],
+          "constraints": ["Dev: ITSM_PROVIDER_URL vazio = simulação determinística (dev-ticket-* refs)"],
+          "refs": []
+        },
+        {
+          "id": "flow_outbox",
+          "name": "Outbox Pattern (at-least-once)",
+          "domain": "data",
+          "status": "implemented",
+          "info": "Padrão de outbox para at-least-once delivery sem 2PC. Tabela monitoring.monitoring_outbox. Dispatch via SKIP LOCKED + claim token. DLQ: quarantined state (envelope inválido). Redrive manual via scripts/redrive_quarantined.py. Requeue via sql/monitoring/021_outbox_redrive.sql.",
+          "files": ["workers/outbox_dispatcher.py", "sql/monitoring/008_monitoring_outbox.sql", "sql/monitoring/021_outbox_redrive.sql", "scripts/redrive_quarantined.py"],
+          "constraints": ["ADR: Outbox in same DB transaction as the write — no 2PC needed", "Quarantined messages requerem redrive manual"],
+          "refs": []
+        }
+      ]
+    },
+    {
+      "id": "security_model",
+      "name": "Segurança & Auth",
+      "domain": "platform",
+      "info": "Modelo de segurança completo: auth, RBAC, isolamento multi-tenant, credenciais, egress, mTLS, secrets.",
+      "children": [
+        {
+          "id": "sec_auth",
+          "name": "Auth: Keycloak + BFF OIDC",
+          "domain": "platform",
+          "status": "implemented",
+          "info": "BFF autentica via Keycloak OIDC (realm jlmirror, client jlmirror-bff). Session cookie com SHA-256 digest. CSRF digest. BFF→API: HMAC shared secret (BFF_INTERNAL_SECRET) + timestamp freshness. Prod: SPIFFE/SPIRE (D3 candidate, não implementado). DEV_AUTH_BYPASS=true em dev — NUNCA false em dev.",
+          "files": ["bff/main.py", "bff/sessions.py", "api/main.py"],
+          "constraints": ["DEV_AUTH_BYPASS=true stays in dev .env until ALL features fully developed — NEVER false in dev", "api/main.py is SINGLE SEAM to replace for SPIFFE/SPIRE upgrade (D3)"],
+          "refs": ["ADR-005"]
+        },
+        {
+          "id": "sec_tenant",
+          "name": "Isolamento Multi-tenant (RLS)",
+          "domain": "platform",
+          "status": "implemented",
+          "info": "RLS em monitoring schema via jlmirror.tenant_id session variable (SET LOCAL). tenant_id em TODA query. BFF injeta trusted headers: X-Tenant-Id, X-Principal-Id, X-Credential-Generation. API deriva TenantContext APENAS desses headers — nunca de request body.",
+          "files": ["shared/context.py", "sql/monitoring/009_tenant_rls.sql", "tests/test_rls_isolation.py"],
+          "constraints": ["Tenant ID never from arbitrary request body — headers only", "No existence leakage: tenant_authorized retorna bool (não existe/não-autorizado)"],
+          "refs": []
+        },
+        {
+          "id": "sec_creds",
+          "name": "Credential Chain (OpenBao→File→Env)",
+          "domain": "platform",
+          "status": "implemented",
+          "info": "Resolução em cadeia: 1. OpenBao KV v2 (BAO_ADDR+BAO_TOKEN, cache 30s) → 2. FileSecretsResolver (CREDENTIALS_DIR/<ref>.token, 0600) → 3. EnvCredentialResolver (ZABBIX_CRED_<REF>). Token apenas em memória — nunca persisted no DB. Onboarding dual-write. Rotação sem remount via OpenBao live.",
+          "files": ["providers/credentials.py", "scripts/bao_sync.py"],
+          "constraints": ["NEVER rotate cred-binding-1 (ee1c102a...) — Zabbix token PERMANENTE", "NEVER rotate cred-zbx-prod-1 (098ce32c...) — Zabbix prod token PERMANENTE", "Raw token exists ONLY in memory — never logged, never stored in DB"],
+          "refs": []
+        },
+        {
+          "id": "sec_egress",
+          "name": "Egress Control (EGRESS_ALLOW_HOSTS)",
+          "domain": "platform",
+          "status": "implemented",
+          "info": "EGRESS_ALLOW_HOSTS: lista de hosts permitidos para chamadas externas (Zabbix, ITSM). EGRESS_ALLOW_PRIVATE_IPS: permite IPs privados (dev/intranet). PROVIDER_CA_FILE: CA customizado. Fail-closed: host não listado → CredentialResolutionError.",
+          "files": ["providers/egress.py"],
+          "constraints": ["EGRESS_ALLOW_ALL_HOSTS=true NEVER in production", "DevOutboundAdmission used only in dev"],
+          "refs": []
+        },
+        {
+          "id": "sec_openbao",
+          "name": "OpenBao (Secrets Store)",
+          "domain": "platform",
+          "status": "implemented",
+          "info": "OpenBao (fork do Vault): KV v2 em secret/jlmirror/credentials. Porta 8200 NÃO exposta ao host (interno Docker apenas). Unseal key em ~/.secrets/openbao_unseal.key (fora do git). Init one-shot via bao-init. Raft storage. BAO_CACHE_SECONDS=30 no worker.",
+          "files": ["docker/openbao/openbao.hcl", "docker/bao-init.sh"],
+          "constraints": ["OpenBao port 8200 NOT exposed to host — Docker internal only", "Unseal key MUST be outside git repository (M5 security hardening)"],
+          "refs": []
+        },
+        {
+          "id": "sec_mtls",
+          "name": "mTLS (opt-in BFF↔API, Worker↔API)",
+          "domain": "platform",
+          "status": "partial",
+          "info": "mTLS opt-in entre BFF e API (API_MTLS=1). Cert: scripts/dev_tls.py. BFF_CLIENT_CERT_FILE, BFF_CLIENT_KEY_FILE, API_CA_FILE. Worker também suporta mTLS. Prod: Caddy termina TLS externamente.",
+          "files": ["scripts/dev_tls.py"],
+          "constraints": ["mTLS is opt-in — set API_MTLS=1 + cert paths in .env to enable"],
+          "refs": []
+        }
+      ]
+    },
+    {
+      "id": "adrs",
+      "name": "ADRs (Decisões Arquiteturais)",
+      "domain": "platform",
+      "info": "Por que tomamos cada decisão técnica crítica.",
+      "children": [
+        {
+          "id": "adr_bff",
+          "name": "ADR — BFF Pattern",
+          "domain": "platform",
+          "status": "implemented",
+          "info": "Por quê BFF: sessão OIDC e auth flow no BFF (token Keycloak fora da API). API é serviço interno sem exposição pública. BFF assina requests com HMAC. Frontend compilado servido como shell pelo BFF. Um bff_server.py por G-app (G1-G5).",
+          "files": ["bff/main.py"],
+          "constraints": ["API never receives direct external traffic — always via BFF", "BFF injects trusted headers (X-Tenant-Id, X-Principal-Id, X-Credential-Generation)"],
+          "refs": []
+        },
+        {
+          "id": "adr_outbox",
+          "name": "ADR — Outbox Pattern",
+          "domain": "platform",
+          "status": "implemented",
+          "info": "Por quê Outbox: exactly-once write + at-least-once delivery sem 2PC distribuído. Mensagem e event no mesmo TX do DB. Worker consome outbox com SKIP LOCKED. DLQ (quarantined) + redrive para falhas. Alternativa rejeitada: message broker (Kafka/RabbitMQ) — complexidade operacional.",
+          "files": ["workers/outbox_dispatcher.py"],
+          "constraints": ["Outbox in same DB transaction as the write — no 2PC needed"],
+          "refs": []
+        },
+        {
+          "id": "adr_schema",
+          "name": "ADR — Multi-schema PostgreSQL",
+          "domain": "platform",
+          "status": "implemented",
+          "info": "Por quê multi-schema: isolamento lógico por domínio (g1, monitoring, alerting, notification, itsm, aiops). RLS no schema monitoring para isolamento de tenant. Roles: jlmirror_app (api/bff, least-privilege), jlmirror_worker, jlmirror_owner (migrations only).",
+          "files": ["sql/monitoring/010_app_least_privilege.sql", "docker/db-init/001-create-app-role.sql"],
+          "constraints": ["Schema debt: colunas aplicadas manualmente no dev sem migration formal (ver project_schema_debt.md)"],
+          "refs": []
+        },
+        {
+          "id": "adr_timescale",
+          "name": "ADR — TimescaleDB Time-Series",
+          "domain": "platform",
+          "status": "implemented",
+          "info": "Por quê TimescaleDB: métricas e histórico são time-series nativos. Hypertables para partition automático por tempo. Compressão automática. Postgres-compatible. Shared buffers: 256MB, work_mem: 16MB.",
+          "files": ["docker-compose.yml"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "adr_sessions",
+          "name": "ADR-005 — Prod Session Authority",
+          "domain": "platform",
+          "status": "partial",
+          "info": "Dev: DevSessionStore (in-memory). Prod: Keycloak OIDC + PgSessionStore (g1.browser_sessions). Handle nunca persisted — só SHA-256 digest. Fail-closed. Back-channel logout via idp_session_ref. Referenciado em shared/auth.py docstring.",
+          "files": ["shared/auth.py", "bff/sessions.py"],
+          "constraints": ["Dev adapters NOT suitable for production per ADR-005"],
+          "refs": []
+        }
+      ]
+    },
+    {
+      "id": "frontend_arch",
+      "name": "Frontend (Shell Architecture)",
+      "domain": "platform",
+      "info": "Stack frontend: React 19, Vite 8, TypeScript 6. BFF serve shell pre-compilada. i18n pt-BR/en.",
+      "children": [
+        {
+          "id": "fe_stack",
+          "name": "React 19 + Vite 8 + TS 6",
+          "domain": "platform",
+          "status": "implemented",
+          "info": "React 19.2, Vite 8.3, TypeScript 6.0. Build: tsc -b && vite build. Dev: vite (hot reload via mount). Lint: oxlint. Shell assets em bff/shell/assets/. Multi-stage Dockerfile: frontend build inside.",
+          "files": ["frontend/package.json"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "fe_state",
+          "name": "TanStack Query v5 + React Router v7",
+          "domain": "platform",
+          "status": "implemented",
+          "info": "TanStack React Query v5.103 para server state (fetch, cache, refetch). React Router v7.18 para navegação SPA. NUNCA usar window.history.pushState + PopStateEvent (bug antigo corrigido em M5).",
+          "files": [],
+          "constraints": ["NUNCA usar window.history.pushState + PopStateEvent — usar useNavigate do React Router"],
+          "refs": []
+        },
+        {
+          "id": "fe_ui",
+          "name": "Radix UI + Tailwind v4 + Recharts",
+          "domain": "platform",
+          "status": "implemented",
+          "info": "Radix UI: Dialog, DropdownMenu, Select, Slot. Tailwind CSS v4 (Vite plugin). class-variance-authority + tailwind-merge + clsx para variantes. Recharts v3 para gráficos. lucide-react v1.47 para ícones.",
+          "files": ["frontend/package.json"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "fe_i18n",
+          "name": "i18n: pt-BR + en",
+          "domain": "platform",
+          "status": "implemented",
+          "info": "i18next v26 + react-i18next v17. Locales: src/locales/en.json e pt-BR.json. 296+ chaves. Todos os componentes usam useTranslation() + t(). Push: Web Push API + VAPID (sw.js, trigger-only pattern).",
+          "files": ["frontend/src/locales/"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "fe_security",
+          "name": "Security: DOMPurify + marked",
+          "domain": "platform",
+          "status": "implemented",
+          "info": "DOMPurify v3.4 para sanitização XSS. marked v18 para markdown. KnowledgeBasePage: sempre sanitizar com DOMPurify antes de renderizar. Bug de XSS já ocorreu — fix aplicado em feat/g11-incident-response.",
+          "files": [],
+          "constraints": ["SEMPRE sanitizar markdown com DOMPurify antes de renderizar — CVE potencial de XSS (já ocorreu)"],
+          "refs": []
+        }
+      ]
+    },
+    {
+      "id": "infra_ops",
+      "name": "Infra & Deploy",
+      "domain": "infra",
+      "info": "Infraestrutura completa: serviços Docker, deploy script, backup PITR, observabilidade.",
+      "children": [
+        {
+          "id": "infra_services",
+          "name": "Docker Services",
+          "domain": "infra",
+          "status": "implemented",
+          "info": "db: TimescaleDB 2.17.2-pg16 (porta 5434). keycloak:26.0 (porta 8180). openbao (interno, sem porta host). api (interno 8000). bff (8080). worker (profile:worker). migrate (one-shot). Profiles: worker, secrets, observability, zabbix, backup, site. Prod: docker-compose.prod.yml com Caddy HTTPS.",
+          "files": ["docker-compose.yml"],
+          "constraints": ["Block portas 8080, 8180, 5434, 8200 do acesso externo em produção", "EGRESS_ALLOW_ALL_HOSTS=true NEVER in production"],
+          "refs": []
+        },
+        {
+          "id": "infra_deploy",
+          "name": "Deploy Script (deploy.sh)",
+          "domain": "infra",
+          "status": "implemented",
+          "info": "First-boot: 0.sanity → 1.build → 2.start db+keycloak → 3.migrate → 4.init OpenBao (exit se primeiro boot — adicionar BAO_TOKEN ao .env e re-rodar) → 5.start todos → 6.status. Idempotente.",
+          "files": ["deploy.sh"],
+          "constraints": ["deploy.sh exits at step 4 on first boot — add BAO_TOKEN to .env then re-run"],
+          "refs": []
+        },
+        {
+          "id": "infra_backup",
+          "name": "Backup & PITR (WAL archiving)",
+          "domain": "infra",
+          "status": "implemented",
+          "info": "WAL archiving para /wal_archive (archive_timeout=300s). pg_basebackup a cada BACKUP_INTERVAL=3600s. Retenção BACKUP_RETAIN=48. manifest.json com recovery_point_utc, wal_anchor, outbox states. pg_archivecleanup prune automático. Prod: usar managed snapshots/PITR.",
+          "files": ["docker-compose.yml (backup service)", "scripts/restore_verify.py"],
+          "constraints": ["Prod: use managed snapshots/PITR instead of backup container"],
+          "refs": []
+        },
+        {
+          "id": "infra_obs",
+          "name": "Observabilidade (Prometheus + Grafana)",
+          "domain": "infra",
+          "status": "implemented",
+          "info": "Prometheus v2.54 (porta 9090). Grafana 11.2 (porta 3300). docker compose --profile observability up -d. Regras de alerta em docker/prometheus-rules.yml. APM: g1.apm_request_log (p50/p95/p99, top 20 endpoints). Worker heartbeat: monitoring.worker_heartbeat (120s window).",
+          "files": ["docker/prometheus.yml", "docker/prometheus-rules.yml"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "g_apm",
+          "name": "APM — API Performance Monitoring",
+          "domain": "infra",
+          "status": "implemented",
+          "info": "Monitoramento de performance da API. GET /api/v1/apm/overview: summary (total_requests, error_count, client_error_count, avg_ms, p50/p95/p99_ms), top 20 endpoints, hourly breakdown (últimas 24h). DELETE /api/v1/apm/purge (platform_admin only, remove >7 dias). Dados de APMMiddleware em main.py → g1.apm_request_log. Scoped por tenant ou cross-tenant (platform_admin).",
+          "files": ["api/routers/apm.py"],
+          "constraints": ["Purge requer platform_admin"],
+          "refs": []
+        },
+        {
+          "id": "g_observability_router",
+          "name": "Observability Router (SLO + Audit + Reliability Catalog)",
+          "domain": "infra",
+          "status": "implemented",
+          "info": "3 responsabilidades: (1) GET /observability/profiles, GET /observability/profiles/{id} — reliability-observability join catalog (mapping de reliability_profile → diagnostic_signal_ids, health_profiles, sli_profiles, alert_profiles, fault_vectors). (2) GET /observability/slo — ADR-017 in-process SLO probe (latency distribution + error rate por endpoint). (3) GET /observability/audit-events (filtros: action, subject_type, subject_id, actor_id, occurred_after, occurred_before) + GET /observability/audit-events/export (CSV, até 10k rows). Tabela audit.audit_event.",
+          "files": ["api/routers/observability.py"],
+          "constraints": ["audit_event é imutável — evidência de accountability permanente (SEC-AUD)"],
+          "refs": ["ADR-017"]
+        },
+        {
+          "id": "g_release_domain",
+          "name": "Release Domain (Outcome Classification)",
+          "domain": "infra",
+          "status": "implemented",
+          "info": "API do domínio jlmirror_release. POST /api/v1/release/outcome/classify: classifica change outcome a partir de RecoveryClassificationEvidence (13 campos booleanos). GET /api/v1/release/outcomes: lista todas as OutcomeClass. Usado para classificar se um deploy é safe-to-rollback, breaking-change, etc.",
+          "files": ["api/routers/release.py"],
+          "constraints": [],
+          "refs": []
+        }
+      ]
+    },
+    {
+      "id": "scale_strategy",
+      "name": "Estratégia de Escala",
+      "domain": "data",
+      "info": "Como o sistema lida com escala: DB, workers, caching, pooling.",
+      "children": [
+        {
+          "id": "scale_workers",
+          "name": "Worker Per Responsibility (Prod)",
+          "domain": "data",
+          "status": "partial",
+          "info": "Dev: 25 workers em 1 processo (workers/run_all.py, 1 conn persistente/worker). Prod: cada worker = serviço Docker isolado. Conexão psycopg persistente com reconexão lazy em falha. Heartbeat: monitoring.worker_heartbeat (120s window para healthcheck). Backoff: min(interval*2, 30) em falha.",
+          "files": ["workers/run_all.py"],
+          "constraints": ["Dev: single process (run_all.py). Prod: one service per worker responsibility"],
+          "refs": []
+        },
+        {
+          "id": "scale_skiplock",
+          "name": "SKIP LOCKED (Outbox Queue)",
+          "domain": "data",
+          "status": "implemented",
+          "info": "SELECT ... FOR UPDATE SKIP LOCKED em claims de outbox e dispatch. Múltiplos workers concorrentes sem deadlocks. Claim token (secrets.token_urlsafe(12)) identifica o worker holding the lock.",
+          "files": ["workers/outbox_dispatcher.py", "workers/notification_dispatch.py"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "scale_bao_cache",
+          "name": "OpenBao Cache (30s) + Lazy Reconnect",
+          "domain": "data",
+          "status": "implemented",
+          "info": "BaoCredentialResolver: cache 30s por binding ref. Rotação de token propagada em até 30s sem remount. Connections: reconexão lazy (OperationalError → drop → reconectar no próximo tick). Soft failure: rollback e continua (não para o worker todo).",
+          "files": ["providers/credentials.py", "workers/run_all.py"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "scale_sse",
+          "name": "SSE + TimescaleDB Hypertables",
+          "domain": "data",
+          "status": "partial",
+          "info": "SSE: HTTP/1.1 max 6 conn/browser/domain → usar HTTP/2 em prod. TimescaleDB: hypertables para métricas (partition por tempo). Compressão automática. Paginação via sql/monitoring/015_history_item_pagination.sql. Config DB: shared_buffers=256MB, work_mem=16MB.",
+          "files": ["api/routers/noc_stream.py", "sql/monitoring/015_history_item_pagination.sql"],
+          "constraints": ["HTTP/1.1 SSE limit: 6 connections per browser — use HTTP/2 in prod"],
+          "refs": []
+        }
+      ]
+    },
+    {
+      "id": "tests_coverage",
+      "name": "Testes",
+      "domain": "platform",
+      "info": "Estratégia de testes: isolamento por tenant:test, cobertura RLS, contratos, e2e.",
+      "children": [
+        {
+          "id": "test_isolation",
+          "name": "Isolamento tenant:test",
+          "domain": "platform",
+          "status": "implemented",
+          "info": "conftest.py: DEV_TENANT_ID=tenant:test. Tests nunca tocam tenant de dev. purge_test_tenant.py no sessionfinish. DB: localhost:5434. jlmirror_owner para bypass RLS em asserts de worker path. Falha de purge nunca falha a suite.",
+          "files": ["tests/conftest.py", "scripts/purge_test_tenant.py"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "test_rls",
+          "name": "RLS + Contract + Access Tests",
+          "domain": "platform",
+          "status": "implemented",
+          "info": "test_rls_isolation.py: cross-tenant data leakage. test_contract_conformance.py: outbox envelope compliance. test_access.py: permission enforcement. test_alerting.py, test_itsm.py, test_metrics.py: domain logic. test_monitoring_unit.py, test_health_unit.py: unit tests.",
+          "files": ["tests/test_rls_isolation.py", "tests/test_contract_conformance.py", "tests/test_access.py"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "test_e2e",
+          "name": "E2E com Fake Zabbix + Chaos",
+          "domain": "platform",
+          "status": "implemented",
+          "info": "scripts/dev_e2e_fake_zabbix.py: simula Zabbix API responses. workers/run_all.py --once para pipeline pass único. scripts/chaos_matrix.py: testa resiliência (falhas de DB, credencial, conectividade). scripts/zabbix_seed.py: seed de dados Zabbix.",
+          "files": ["scripts/dev_e2e_fake_zabbix.py", "tests/test_fake_zabbix.py", "scripts/chaos_matrix.py"],
+          "constraints": [],
+          "refs": []
+        }
+      ]
+    },
+    {
+      "id": "tech_debt",
+      "name": "Dívida Técnica",
+      "domain": "platform",
+      "info": "O que está pendente ou não ideal para produção.",
+      "children": [
+        {
+          "id": "debt_spiffe",
+          "name": "SPIFFE/SPIRE (D3 — pending)",
+          "domain": "platform",
+          "status": "pending",
+          "info": "BFF→API trust atual: HMAC shared secret (BFF_INTERNAL_SECRET). Prod ideal: workload identity SPIFFE/SPIRE (D3 candidates). api/main.py: 'this module is the SINGLE SEAM to replace'.",
+          "files": ["api/main.py"],
+          "constraints": ["api/main.py is the SINGLE SEAM to replace for BFF→API trust upgrade to SPIFFE/SPIRE"],
+          "refs": []
+        },
+        {
+          "id": "debt_schema",
+          "name": "Schema Debt (manual migrations)",
+          "domain": "platform",
+          "status": "pending",
+          "info": "Colunas aplicadas manualmente no DB de dev sem migration SQL formal. Ver JLMIRROR-PROD/memory/project_schema_debt.md. Risco: deploy em novo ambiente pode falhar.",
+          "files": ["memory/project_schema_debt.md"],
+          "constraints": ["Schema debt must be formalized as SQL migrations before production deploy"],
+          "refs": []
+        },
+        {
+          "id": "debt_dev_auth",
+          "name": "DEV_AUTH_BYPASS permanente em dev",
+          "domain": "platform",
+          "status": "pending",
+          "info": "DEV_AUTH_BYPASS=true em docker-compose.yml. Necessário em dev até ALL features estarem prontas. NUNCA false em dev. Prod: removida na docker-compose.prod.yml.",
+          "files": ["docker-compose.yml"],
+          "constraints": ["DEV_AUTH_BYPASS=true stays in dev .env until ALL features fully developed — NEVER set to false in dev"],
+          "refs": []
+        },
+        {
+          "id": "debt_workers_prod",
+          "name": "Workers: single-process → multi-service",
+          "domain": "platform",
+          "status": "pending",
+          "info": "Dev: 25 workers em 1 processo (run_all.py). Prod: cada worker = serviço Docker isolado. Separação ainda não feita.",
+          "files": ["workers/run_all.py"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "debt_g19_missing",
+          "name": "G19 ITSM Webhook Adapter (não implementado)",
+          "domain": "platform",
+          "status": "pending",
+          "info": "G19 estava marcado como 'implemented' no mindmap mas NÃO EXISTE nenhum código. Apenas ADR documentado. É uma dívida técnica real — a feature nunca foi implementada.",
+          "files": [],
+          "constraints": [],
+          "refs": ["vendor/ProjectJLMirror/docs/16-implementation-readiness/75-g19-itsm-webhook-adapter-decision-record.md"]
+        },
+        {
+          "id": "debt_drift_scan",
+          "name": "Config Drift Scan incompleto",
+          "domain": "platform",
+          "status": "pending",
+          "info": "api/routers/config_drift.py POST /drift/scan contém loop com `continue` hardcoded — a lógica de comparação com metric_observation nunca executa porque falta lookup table (source_id string → monitoring_source_id UUID). Scan não detecta drift real. Eventos existentes criados manualmente continuam visíveis.",
+          "files": ["api/routers/config_drift.py"],
+          "constraints": ["drift scan: metric_observation lookup skip — schema mismatch (source_id string vs UUID FK)"],
+          "refs": []
+        },
+        {
+          "id": "g_async_ops_dev",
+          "name": "Async Ops Dev Inspector (dev-only)",
+          "domain": "platform",
+          "status": "implemented",
+          "info": "Endpoints de desenvolvimento para inspecionar o outbox in-memory (jlmirror_async). POST /api/v1/async/outbox/append, POST /async/outbox/claim-next, POST /async/outbox/mark-published, GET /async/outbox/pending. Singleton InMemoryOutboxLedger por processo. TODOS retornam 403 fora de is_development.",
+          "files": ["api/routers/async_ops.py"],
+          "constraints": ["ALL endpoints return 403 outside development mode", "In-memory ledger — resets on process restart"],
+          "refs": []
+        }
+      ]
+    },
+    {
+      "id": "business_rules",
+      "name": "Regras de Negócio",
+      "domain": "intel",
+      "info": "Regras fundamentais que governam o comportamento do sistema.",
+      "children": [
+        {
+          "id": "rule_severity",
+          "name": "Severidade: 5 níveis ordenados",
+          "domain": "intel",
+          "status": "implemented",
+          "info": "Ordem estrita: unknown(0) < informational(1) < warning(2) < degraded(3) < critical(4). Policy define problem_min_severity. Apenas problems com severidade >= min_severity criam alertas. Definido em SEVERITY_ORDER em shared/alerting_eval.py.",
+          "files": ["shared/alerting_eval.py"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "rule_policy_lifecycle",
+          "name": "Policies: imutáveis, append-only",
+          "domain": "intel",
+          "status": "implemented",
+          "info": "Alert policies são IMUTÁVEIS — não existe delete, não existe edit. Cada mudança = nova versão. Enable/disable via effective state. Idempotente por decision_hash(tenant, policy_id, policy_version, subject, revision, effect).",
+          "files": ["shared/alerting_eval.py"],
+          "constraints": ["Policy immutability: no delete, no edit — only new versions allowed"],
+          "refs": []
+        },
+        {
+          "id": "rule_currentness",
+          "name": "Currentness Law (só evidência atual)",
+          "domain": "intel",
+          "status": "implemented",
+          "info": "Apenas evidência com operational_evidence_state='current' produz efeito no lifecycle. Stale evidence = stale_generation, sem efeito. Alert pinned em versão superseded SÓ pode resolver sua própria ocorrência.",
+          "files": ["shared/alerting_eval.py", "workers/alerting_transport.py"],
+          "constraints": ["Non-current source evidence produces NO lifecycle effect"],
+          "refs": []
+        },
+        {
+          "id": "rule_alert_neq_aiops",
+          "name": "INVARIANT: ALERT ≠ AIOps Finding",
+          "domain": "intel",
+          "status": "implemented",
+          "info": "G12 AIOps findings são ADVISORY — NUNCA criam, resolvem ou reabrem Alerts. Alert lifecycle APENAS por G7 policy evaluation. Invariante absoluta e permanente do sistema.",
+          "files": ["workers/aiops.py"],
+          "constraints": ["INVARIANT: AIOps findings NEVER create or resolve Alerts — this is an absolute constraint"],
+          "refs": []
+        },
+        {
+          "id": "rule_inbox_law",
+          "name": "Inbox Law (Idempotência de eventos)",
+          "domain": "data",
+          "status": "implemented",
+          "info": "Create-or-observe receipt no inbox de alerting. Mesma identidade + mesmo significado = UM receipt. Duplicate delivery NUNCA duplica responsabilidade. Quarantine se envelope inválido (contract/version/producer errado).",
+          "files": ["workers/alerting_transport.py"],
+          "constraints": ["Same identity + same meaning = ONE receipt (inbox law)"],
+          "refs": []
+        }
+      ]
+    },
+    {
+      "id": "workers_map",
+      "name": "Workers (25+ processadores)",
+      "domain": "data",
+      "info": "Todos os workers — cada um tem responsabilidade exclusiva. Dev: 1 processo. Prod: 1 serviço Docker por worker.",
+      "children": [
+        {
+          "id": "w_core",
+          "name": "Core Pipeline (11 workers)",
+          "domain": "data",
+          "status": "implemented",
+          "info": "reaper (reconciliation — reap orphans/zombies), scheduler (enqueue due ops), validation (validate sources), inventory (G3 hosts), metrics (G4 metrics), current_state (G5 current), history (G4 history TimescaleDB), problem_state (G5 problems via Zabbix), health (G5 health projection), outbox (outbox_dispatcher SKIP LOCKED), alerting_inbox (G6 transport)",
+          "files": ["workers/run_all.py"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "w_integration",
+          "name": "Integration (11 workers)",
+          "domain": "data",
+          "status": "implemented",
+          "info": "notification_dispatch (G9 WhatsApp/email/Slack), itsm_sync (G10 ITSM incidents), incident_response (G11 playbooks), aiops (G12 advisory), escalation (G23), sla_checker (G31), automation_runner (G32), report_sender (G33), cert_checker (G35 TLS), synthetic_checker (G35 synthetic), config_drift (G35 drift)",
+          "files": ["workers/run_all.py"],
+          "constraints": [],
+          "refs": []
+        },
+        {
+          "id": "w_compliance",
+          "name": "Compliance (3 workers)",
+          "domain": "data",
+          "status": "partial",
+          "info": "finops (FinOps usage tracking, feature flag: finops), lgpd_processor (LGPD/GDPR compliance), problem_state (já listado em core). Feature flags controlam finops.",
+          "files": ["workers/finops.py", "workers/lgpd_processor.py"],
+          "constraints": [],
+          "refs": []
+        }
+      ]
+    }
+  ]
+}

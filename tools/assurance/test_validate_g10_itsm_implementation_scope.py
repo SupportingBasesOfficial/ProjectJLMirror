@@ -1088,11 +1088,35 @@ def falsify_g10_forbidden_vendor_path():
     case({"apps/g10-itsm/jira_adapter.py":"x=1\n"},False)
 
 def falsify_g10_or_separated_exception_handler():
-    # Finding 4129089083: WHEN cond OR raise_exception THEN NULL must be caught as swallowing
-    require_rejected(GOOD_SQL.replace(
-        "RAISE;",
-        "RAISE;\n  EXCEPTION WHEN division_by_zero OR raise_exception THEN NULL;"
-    ))
+    # Finding 4129089083: WHEN cond OR raise_exception THEN NULL must be caught as swallowing.
+    # Wrap the authority-guard IF block in a BEGIN...EXCEPTION with an OR-separated swallowing
+    # condition; the guard RAISE EXCEPTION is now inside the swallowing block.
+    old_guard = (
+        "AS $$\nBEGIN\n  IF jsonb_typeof(p_authority_snapshot)<>'object'\n"
+        "     OR COALESCE((p_authority_snapshot->>'current')::BOOLEAN,FALSE) IS NOT TRUE\n"
+        "     OR p_authority_snapshot->>'tenant_id' IS DISTINCT FROM p_tenant_id\n"
+        "     OR p_authority_snapshot->>'principal_id' IS DISTINCT FROM p_actor_principal_id\n"
+        "     OR COALESCE(p_authority_snapshot->>'action','')=''\n"
+        "     OR COALESCE(p_authority_snapshot->>'policy_revision','')='' THEN\n"
+        "    RAISE EXCEPTION 'g10.current_authority_required';\n"
+        "  END IF;\nEND;\n$$;"
+    )
+    new_guard = (
+        "AS $$\nBEGIN\n  BEGIN\n"
+        "  IF jsonb_typeof(p_authority_snapshot)<>'object'\n"
+        "     OR COALESCE((p_authority_snapshot->>'current')::BOOLEAN,FALSE) IS NOT TRUE\n"
+        "     OR p_authority_snapshot->>'tenant_id' IS DISTINCT FROM p_tenant_id\n"
+        "     OR p_authority_snapshot->>'principal_id' IS DISTINCT FROM p_actor_principal_id\n"
+        "     OR COALESCE(p_authority_snapshot->>'action','')=''\n"
+        "     OR COALESCE(p_authority_snapshot->>'policy_revision','')='' THEN\n"
+        "    RAISE EXCEPTION 'g10.current_authority_required';\n"
+        "  END IF;\n"
+        "  EXCEPTION WHEN division_by_zero OR raise_exception THEN NULL;\n"
+        "  END;\nEND;\n$$;"
+    )
+    sql = GOOD_SQL.replace(old_guard, new_guard, 1)
+    assert sql != GOOD_SQL, "or_separated_exception_handler mutation did not apply"
+    require_rejected(sql)
 
 def falsify_g10_foreign_table_cross_domain():
     # Finding 4129089086: CREATE FOREIGN TABLE in a protected external schema must be rejected
@@ -1103,14 +1127,18 @@ def falsify_g10_escaped_quoted_owner():
     require_rejected(GOOD_SQL+'\nALTER FUNCTION itsm.g10_assign_incident(uuid,uuid) OWNER TO "evil""role";\n')
 
 def falsify_g10_function_header_contracts():
-    # Finding 4129089094: SECURITY DEFINER and SET search_path inside the function body must not satisfy header contracts
-    sql=GOOD_SQL.replace(
-        "LANGUAGE plpgsql\nSECURITY DEFINER\nSET search_path=pg_catalog,itsm",
-        "LANGUAGE plpgsql"
-    ).replace(
-        "AS $$",
-        "AS $$\n  PERFORM 'SECURITY DEFINER'; SET search_path=pg_catalog,itsm;"
+    # Finding 4129089094: SECURITY DEFINER and SET search_path must be declared in the function
+    # HEADER (before AS $$), not inside the body. Remove them from g10_assign_incident's header
+    # and place text strings that would fool a body-scanning checker into the body; the
+    # header-only validator must still reject.
+    old_hdr = ") RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,itsm AS $$\nBEGIN\n"
+    new_hdr = (
+        ") RETURNS jsonb LANGUAGE plpgsql AS $$\n"
+        "BEGIN\n"
+        "  PERFORM 'SECURITY DEFINER SET search_path=pg_catalog,itsm'::text;\n"
     )
+    sql = GOOD_SQL.replace(old_hdr, new_hdr, 1)
+    assert sql != GOOD_SQL, "function_header_contracts mutation did not apply"
     require_rejected(sql)
 
 def main():

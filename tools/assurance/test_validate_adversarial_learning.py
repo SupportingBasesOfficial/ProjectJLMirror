@@ -45,6 +45,8 @@ GUARDRAIL_FILES = [
     Path("tools/assurance/test_validate_d4d_selection.py"),
     Path("tools/assurance/test_validate_d4c_selection.py"),
     Path("tools/assurance/d4b_wire_schema/test_source_evidence.py"),
+    Path("tools/assurance/test_validate_g10_itsm_implementation_scope.py"),
+    Path("tools/assurance/validate_g10_itsm_implementation_scope.py"),
     Path("tools/wave4/run_zabbix_initial_validation_postgres_conformance.sh"),
     Path("tools/wave4/validate_zabbix_initial_validation_worker.py"),
     Path("implementation/wave-4-host-inventory-authorization/AUTHORIZATION_MANIFEST.json"),

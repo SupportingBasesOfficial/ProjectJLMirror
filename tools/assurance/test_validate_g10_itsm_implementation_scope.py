@@ -1087,6 +1087,32 @@ def falsify_g10_cross_domain_mutation():
 def falsify_g10_forbidden_vendor_path():
     case({"apps/g10-itsm/jira_adapter.py":"x=1\n"},False)
 
+def falsify_g10_or_separated_exception_handler():
+    # Finding 4129089083: WHEN cond OR raise_exception THEN NULL must be caught as swallowing
+    require_rejected(GOOD_SQL.replace(
+        "RAISE;",
+        "RAISE;\n  EXCEPTION WHEN division_by_zero OR raise_exception THEN NULL;"
+    ))
+
+def falsify_g10_foreign_table_cross_domain():
+    # Finding 4129089086: CREATE FOREIGN TABLE in a protected external schema must be rejected
+    require_rejected(GOOD_SQL+"\nCREATE FOREIGN TABLE alerting.evil(x int) SERVER s;\n")
+
+def falsify_g10_escaped_quoted_owner():
+    # Finding 4129089090: OWNER TO "evil""role" must be detected as a non-canonical owner
+    require_rejected(GOOD_SQL+'\nALTER FUNCTION itsm.g10_assign_incident(uuid,uuid) OWNER TO "evil""role";\n')
+
+def falsify_g10_function_header_contracts():
+    # Finding 4129089094: SECURITY DEFINER and SET search_path inside the function body must not satisfy header contracts
+    sql=GOOD_SQL.replace(
+        "LANGUAGE plpgsql\nSECURITY DEFINER\nSET search_path=pg_catalog,itsm",
+        "LANGUAGE plpgsql"
+    ).replace(
+        "AS $$",
+        "AS $$\n  PERFORM 'SECURITY DEFINER'; SET search_path=pg_catalog,itsm;"
+    )
+    require_rejected(sql)
+
 def main():
  case({"apps/g10-itsm/model.py":"kind='incident'\nstate='open'\n"},True)
  canonical_sql=(Path(__file__).resolve().parents[2]/"sql/itsm/001_incident.sql").read_text(encoding="utf-8")
@@ -1104,6 +1130,10 @@ def main():
  falsify_g10_hidden_relation()
  falsify_g10_cross_domain_mutation()
  falsify_g10_forbidden_vendor_path()
+ falsify_g10_or_separated_exception_handler()
+ falsify_g10_foreign_table_cross_domain()
+ falsify_g10_escaped_quoted_owner()
+ falsify_g10_function_header_contracts()
  print("g10_scope_falsification=PASS review_findings=locked vendor=blocked hidden_relation=blocked cross_domain_mutation=blocked")
  return 0
 

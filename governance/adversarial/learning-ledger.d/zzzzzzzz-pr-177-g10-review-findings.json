@@ -3518,6 +3518,136 @@
       ],
       "systemic_guardrail_updated": true,
       "guardrail_generation": 1000100
+    },
+    {
+      "id": "LEARN-PR177-131",
+      "pr": 177,
+      "source": "external_review",
+      "review_comment_id": 4129089076,
+      "class_id": "ADV-TRUST-CONTEXT-GAP",
+      "invariant_ids": [
+        "INV-AUTH-001"
+      ],
+      "root_cause": "The governance-branch scope validator declared sql/ and implementation/ as allowed prefixes, permitting any governance PR to carry arbitrary SQL or implementation artifacts without an explicit per-file declaration. An attacker could include malicious SQL alongside legitimate governance changes.",
+      "horizontal_audit": [
+        "governance branch allowlist",
+        "sql/ prefix policy",
+        "implementation/ prefix policy",
+        "exact-allowlist enforcement",
+        "PR scope validator"
+      ],
+      "guardrails": [
+        {
+          "path": "tools/assurance/test_validate_adversarial_learning.py",
+          "probe": "falsify_governance_only_pr_scope"
+        }
+      ],
+      "systemic_guardrail_updated": true,
+      "guardrail_generation": 1000101
+    },
+    {
+      "id": "LEARN-PR177-132",
+      "pr": 177,
+      "source": "external_review",
+      "review_comment_id": 4129089083,
+      "class_id": "ADV-TRUST-CONTEXT-GAP",
+      "invariant_ids": [
+        "INV-AUTH-001"
+      ],
+      "root_cause": "The exception-swallowing detector examined only singleton WHEN conditions and missed OR-separated exception lists, allowing WHEN division_by_zero OR raise_exception THEN NULL to suppress raise_exception signals without rejection.",
+      "horizontal_audit": [
+        "OR-separated WHEN conditions",
+        "exception handler swallowing",
+        "PL/pgSQL raise_exception propagation",
+        "enclosing block analysis",
+        "fail-closed exception semantics"
+      ],
+      "guardrails": [
+        {
+          "path": "tools/assurance/test_validate_g10_itsm_implementation_scope.py",
+          "probe": "falsify_g10_or_separated_exception_handler"
+        }
+      ],
+      "systemic_guardrail_updated": true,
+      "guardrail_generation": 1000102
+    },
+    {
+      "id": "LEARN-PR177-133",
+      "pr": 177,
+      "source": "external_review",
+      "review_comment_id": 4129089086,
+      "class_id": "ADV-TRUST-CONTEXT-GAP",
+      "invariant_ids": [
+        "INV-AUTH-001"
+      ],
+      "root_cause": "The cross-domain DDL fence did not include CREATE FOREIGN TABLE, allowing a foreign table pointing to an external server to be created in a protected schema such as alerting without rejection.",
+      "horizontal_audit": [
+        "CREATE FOREIGN TABLE DDL",
+        "external schema protection",
+        "cross-domain object creation",
+        "DDL fence completeness",
+        "protected schema isolation"
+      ],
+      "guardrails": [
+        {
+          "path": "tools/assurance/test_validate_g10_itsm_implementation_scope.py",
+          "probe": "falsify_g10_foreign_table_cross_domain"
+        }
+      ],
+      "systemic_guardrail_updated": true,
+      "guardrail_generation": 1000103
+    },
+    {
+      "id": "LEARN-PR177-134",
+      "pr": 177,
+      "source": "external_review",
+      "review_comment_id": 4129089090,
+      "class_id": "ADV-TRUST-CONTEXT-GAP",
+      "invariant_ids": [
+        "INV-AUTH-001"
+      ],
+      "root_cause": "The OWNER TO regex used `\"[^\"]+\"` which stops at the first double-quote, so a quoted identifier with an internal doubled-quote escape such as \"evil\"\"role\" was not captured and an ALTER FUNCTION OWNER TO that identifier passed attestation.",
+      "horizontal_audit": [
+        "quoted identifier with doubled-quote escapes",
+        "ALTER FUNCTION OWNER TO parsing",
+        "canonical owner enforcement",
+        "PostgreSQL identifier lexing",
+        "OWNER TO attestation"
+      ],
+      "guardrails": [
+        {
+          "path": "tools/assurance/test_validate_g10_itsm_implementation_scope.py",
+          "probe": "falsify_g10_escaped_quoted_owner"
+        }
+      ],
+      "systemic_guardrail_updated": true,
+      "guardrail_generation": 1000104
+    },
+    {
+      "id": "LEARN-PR177-135",
+      "pr": 177,
+      "source": "external_review",
+      "review_comment_id": 4129089094,
+      "class_id": "ADV-TRUST-CONTEXT-GAP",
+      "invariant_ids": [
+        "INV-AUTH-001"
+      ],
+      "root_cause": "Function SECURITY DEFINER and SET search_path contracts were validated against the full function block including the PL/pgSQL body, so PERFORM 'SECURITY DEFINER' or SET search_path inside the body could satisfy the guardrail while the function definition header lacked the required options.",
+      "horizontal_audit": [
+        "function header vs body distinction",
+        "SECURITY DEFINER header attestation",
+        "SET search_path header attestation",
+        "function contract spoofing",
+        "AS $$ body boundary"
+      ],
+      "guardrails": [
+        {
+          "path": "tools/assurance/test_validate_g10_itsm_implementation_scope.py",
+          "probe": "falsify_g10_function_header_contracts"
+        }
+      ],
+      "systemic_guardrail_updated": true,
+      "guardrail_generation": 1000105
     }
   ]
 }

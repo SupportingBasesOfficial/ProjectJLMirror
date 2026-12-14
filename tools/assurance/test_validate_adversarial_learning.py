@@ -325,10 +325,25 @@ def falsify_governance_only_pr_scope() -> None:
         "governance/adversarial/example.json",
         "tools/assurance/validate_example.py",
         ".github/workflows/example.yml",
-        "implementation/example/AUTHORIZATION.md",
-        "sql/example/001_guard.sql",
     ]
     assert not gps.scope_errors(head_ref="governance/example", changed_paths=governance_technical_allowed)
+
+    # sql/ and implementation/ are now forbidden on governance branches unless explicitly declared
+    for forbidden_impl in (
+        "implementation/example/AUTHORIZATION.md",
+        "sql/example/001_guard.sql",
+    ):
+        impl_errors = gps.scope_errors(
+            head_ref="governance/example",
+            changed_paths=governance_technical_allowed + [forbidden_impl],
+        )
+        assert impl_errors and forbidden_impl in impl_errors[0], (forbidden_impl, impl_errors)
+
+    # explicitly declared SQL artifacts remain allowed (e.g. sql/itsm/001_incident.sql via GOVERNANCE_ALLOWED_EXACT)
+    assert not gps.scope_errors(
+        head_ref="governance/g10-example",
+        changed_paths=governance_technical_allowed + ["sql/itsm/001_incident.sql"],
+    )
 
     governance_errors = gps.scope_errors(
         head_ref="governance/example",

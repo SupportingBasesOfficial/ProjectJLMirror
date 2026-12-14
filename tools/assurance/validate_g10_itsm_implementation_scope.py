@@ -166,6 +166,14 @@ def function_block(text,name):
     end=start_match.end()+next_match.start()
     return executable[start_match.start():end]
 
+def function_header(text,name):
+    block=function_block(text,name)
+    if not block:return ""
+    # The header is everything before the AS $delimiter$ body opener.
+    body_opener=re.search(r"\bAS\s+(\$\$|\$[A-Za-z_][A-Za-z0-9_]*\$)",block,re.I)
+    if not body_opener:return block
+    return block[:body_opener.start()]
+
 def function_occurrences(text,name):
     executable=strip_sql_comments(text)
     return list(re.finditer(
@@ -266,7 +274,20 @@ def enclosing_exception_swallows(block,pos):
         frame=stack.pop()
         if frame["enclosing"] and frame["exception"] is not None:
           handler=block[frame["exception"]:token.start()]
-          if re.search(r"\bWHEN\s+(?:OTHERS|raise_exception|SQLSTATE\s+'P0001')\s+THEN\b",handler,re.I|re.S) and not has_unconditional_bare_raise(handler):
+          # Check all WHEN condition lists: a handler swallows if any WHEN clause catches
+          # raise_exception (or OTHERS/SQLSTATE 'P0001') among its OR-separated conditions
+          # and does not unconditionally re-raise.
+          swallowing_condition=re.compile(
+            r"\bWHEN\s+(?:[A-Za-z_][A-Za-z0-9_]*\s+OR\s+)*"
+            r"(?:OTHERS|raise_exception|SQLSTATE\s+'P0001')"
+            r"(?:\s+OR\s+[A-Za-z_][A-Za-z0-9_]*)?\s+THEN\b",
+            re.I|re.S
+          )
+          or_raise_exception=re.compile(
+            r"\bWHEN\b(?:[^T]|T(?!HEN))*\braise_exception\b(?:[^T]|T(?!HEN))*\bTHEN\b",
+            re.I|re.S
+          )
+          if (swallowing_condition.search(handler) or or_raise_exception.search(handler)) and not has_unconditional_bare_raise(handler):
             return True
     return False
 
@@ -304,10 +325,13 @@ def sql_errors(text,p):
       if not installed_block:
         out.append(f"G10 installed function definition must remain extractable: {installed_name}")
         continue
-      if not re.search(rf"\bSECURITY\s+{security_mode}\b",installed_block,re.I):
+      # Security mode and search_path must be declared in the function header (before AS $$),
+      # not inside the body, to prevent spoofing via PERFORM statements inside the body.
+      installed_header=function_header(executable,installed_name)
+      if not re.search(rf"\bSECURITY\s+{security_mode}\b",installed_header,re.I):
         out.append(f"G10 installed function security mode drift: {installed_name}")
       path_pattern=r"\bSET\s+search_path\s*=\s*"+r"\s*,\s*".join(re.escape(x) for x in search_path.split(","))
-      if not re.search(path_pattern,installed_block,re.I):
+      if not re.search(path_pattern,installed_header,re.I):
         out.append(f"G10 installed function search_path drift: {installed_name}")
 
     context_scan=executable
@@ -375,10 +399,10 @@ def sql_errors(text,p):
 
     for name in owner_guard_functions:
       owner_alters=list(re.finditer(
-        rf"\bALTER\s+(?:FUNCTION|ROUTINE)\b[^;]*\b(?:itsm|\"itsm\")\s*\.\s*(?:{re.escape(name)}|\"{re.escape(name)}\")\s*\([^;]*\)\s+OWNER\s+TO\s+(?P<owner>\"[^\"]+\"|[A-Za-z_][A-Za-z0-9_]*)\s*;",
+        rf"\bALTER\s+(?:FUNCTION|ROUTINE)\b[^;]*\b(?:itsm|\"itsm\")\s*\.\s*(?:{re.escape(name)}|\"{re.escape(name)}\")\s*\([^;]*\)\s+OWNER\s+TO\s+(?P<owner>\"(?:[^\"]|\"\")+\"|[A-Za-z_][A-Za-z0-9_]*)\s*;",
         executable,re.I|re.S
       ))
-      if any(m.group("owner").strip('"').casefold()!="jlmirror_g10_itsm_executor" for m in owner_alters):
+      if any(m.group("owner").strip('"').replace('""','"').casefold()!="jlmirror_g10_itsm_executor" for m in owner_alters):
         out.append(f"G10 installed function owner alteration must target only jlmirror_g10_itsm_executor: {name}")
 
     authority_occurrences=function_occurrences(executable,"g10_validate_authority")
@@ -649,6 +673,7 @@ def sql_errors(text,p):
       rf"\bTRUNCATE\b[^;]*{external_schema}\s*\.",
       rf"\bSELECT\b[^;]*\bINTO\s+(?:TABLE\s+)?{external_schema}\s*\.",
       rf"\bCREATE\s+(?:(?:(?:GLOBAL|LOCAL)\s+)?(?:TEMP|TEMPORARY)\s+|UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?{external_schema}\s*\.",
+      rf"\bCREATE\s+FOREIGN\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?{external_schema}\s*\.",
       rf"\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:VIEW|MATERIALIZED\s+VIEW|FUNCTION|PROCEDURE|ROUTINE)\s+(?:IF\s+NOT\s+EXISTS\s+)?{external_schema}\s*\.",
       rf"\bCREATE\s+(?:SEQUENCE|TYPE|DOMAIN)\s+(?:IF\s+NOT\s+EXISTS\s+)?{external_schema}\s*\.",
       rf"\bDROP\s+(?:VIEW|MATERIALIZED\s+VIEW|SEQUENCE|FUNCTION|PROCEDURE|ROUTINE|TYPE|DOMAIN)\s+(?:IF\s+EXISTS\s+)?{external_schema}\s*\.",

@@ -20,10 +20,12 @@ GOVERNANCE_ALLOWED_PREFIXES = (
     "governance/",
     "tools/assurance/",
     ".github/workflows/",
-    "implementation/",
-    "sql/",
 )
-GOVERNANCE_ALLOWED_EXACT = DOCS_ALLOWED_EXACT
+# SQL and implementation artifacts are permitted only when explicitly declared here.
+# Governance branches may not carry arbitrary implementation paths.
+GOVERNANCE_ALLOWED_EXACT = DOCS_ALLOWED_EXACT | {
+    "sql/itsm/001_incident.sql",
+}
 
 RUNTIME_FORBIDDEN_PREFIXES = (
     "apps/",
@@ -36,6 +38,8 @@ RUNTIME_FORBIDDEN_PREFIXES = (
 GOVERNANCE_FORBIDDEN_PREFIXES = (
     "apps/",
     "src/",
+    "sql/",
+    "implementation/",
     "tests/",
     "docker/",
     "contracts/",
@@ -71,10 +75,13 @@ def scope_errors(*, head_ref: str, changed_paths: list[str]) -> list[str]:
     forbidden_prefixes = RUNTIME_FORBIDDEN_PREFIXES if scope == "docs" else GOVERNANCE_FORBIDDEN_PREFIXES
     errors: list[str] = []
     for path in changed_paths:
+        # exact allowlist takes precedence over prefix forbids (e.g. a declared SQL artifact on a governance branch)
+        if path in allowed_exact:
+            continue
         if path in RUNTIME_FORBIDDEN_EXACT or path.startswith(forbidden_prefixes):
             errors.append(f"{scope}-scope branch carries forbidden runtime/substrate path: {path}")
             continue
-        if path not in allowed_exact and not path.startswith(allowed_prefixes):
+        if not path.startswith(allowed_prefixes):
             errors.append(f"{scope}-scope branch carries undeclared path outside governance allowlist: {path}")
     return errors
 

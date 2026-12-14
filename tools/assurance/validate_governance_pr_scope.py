@@ -25,6 +25,7 @@ GOVERNANCE_ALLOWED_PREFIXES = (
 # Governance branches may not carry arbitrary implementation paths.
 GOVERNANCE_ALLOWED_EXACT = DOCS_ALLOWED_EXACT | {
     "sql/itsm/001_incident.sql",
+    ".python-version",
 }
 
 RUNTIME_FORBIDDEN_PREFIXES = (

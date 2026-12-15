@@ -287,15 +287,18 @@ def collect_metric_definitions(
             credential_generation_ref=credential.credential_generation_ref,
         )
 
-    returned_refs = tuple(group.groupid for group in visible_groups if isinstance(group, ZabbixHostGroup))
-    if len(returned_refs) != len(visible_groups) or len(returned_refs) != len(set(returned_refs)):
+    # host_group_refs are stored and compared by name; groupids are numeric
+    # provider-internal IDs used only for the item.get call that follows.
+    returned_group_ids = tuple(group.groupid for group in visible_groups if isinstance(group, ZabbixHostGroup))
+    returned_group_names = tuple(group.name for group in visible_groups if isinstance(group, ZabbixHostGroup))
+    if len(returned_group_ids) != len(visible_groups) or len(returned_group_ids) != len(set(returned_group_ids)):
         return _degraded(
             MetricDefinitionFailureClass.PROVIDER_PROTOCOL_INVALID,
             evidence_state=OperationalEvidenceState.UNAVAILABLE,
             egress_decision_ref=endpoint.egress_decision_ref,
             credential_generation_ref=credential.credential_generation_ref,
         )
-    if any(ref not in set(returned_refs) for ref in configured_refs):
+    if any(ref not in set(returned_group_names) for ref in configured_refs):
         return _degraded(
             MetricDefinitionFailureClass.SCOPE_ANCHOR_INACCESSIBLE,
             evidence_state=OperationalEvidenceState.INCOMPLETE,
@@ -307,7 +310,7 @@ def collect_metric_definitions(
         snapshot = item_reader.item_get(
             endpoint,
             credential,
-            configured_refs,
+            returned_group_ids,
             max_items=MAX_ITEMS_PER_SNAPSHOT,
         )
     except ProviderAuthenticationError:
